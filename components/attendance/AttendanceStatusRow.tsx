@@ -116,6 +116,12 @@ export function AttendanceStatusRow({
   const unchecked = status === null;
   const commentDisabled = unchecked;
 
+  // 이미 한 번 처리된 출석을 다시 누르면(본인이든 다른 교사든) 실수로 바꾸지 않도록 확인을 받는다.
+  function handleStatusClick(next: AttendanceStatus) {
+    if (!unchecked && !window.confirm('이미 처리된 출석입니다. 정말로 변경하시겠습니까?')) return;
+    onStatusChange(next);
+  }
+
   return (
     <li
       className={`relative rounded-xl border p-2 sm:p-3 ${
@@ -136,7 +142,7 @@ export function AttendanceStatusRow({
                 key={s}
                 type="button"
                 disabled={readOnly}
-                onClick={readOnly ? undefined : () => onStatusChange(s)}
+                onClick={readOnly ? undefined : () => handleStatusClick(s)}
                 aria-pressed={active}
                 className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-0.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-60 sm:px-1 sm:text-xs ${
                   active ? style.active : style.idle

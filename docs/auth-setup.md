@@ -74,7 +74,25 @@ update app_settings set teachers_can_view_all = false;  -- 담당 반만 허용
 
 비활성화(퇴임 등)는 `update teachers set is_active = false where email = '...'` — 다음 요청부터 접근이 막힌다. (교사·학생 관리 화면은 P3에서 구현 예정.)
 
-## 4. 로컬 검증 체크리스트
+## 4. 로컬 Supabase에서 Google 로그인
+
+`npm run dev`는 `.env.development`의 로컬 Supabase(`supabase start`)를 쓰므로, 로컬 Auth에도 Google을 따로 연결해야 한다. `supabase/config.toml`의 `[auth.external.google]`는 이미 켜져 있다.
+
+1. GCP OAuth 클라이언트의 **Authorized redirect URIs**에 `http://127.0.0.1:54321/auth/v1/callback`를 추가한다(프로덕션 URI와 함께 둔다).
+2. `supabase/.env`(gitignore됨)에 같은 클라이언트의 값을 넣는다:
+   ```
+   SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=...
+   SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=...
+   ```
+3. `supabase stop && supabase start`로 재시작한다.
+4. 실제 Google 계정으로 한 번 로그인을 시도한 뒤(첫 시도는 `not_allowed`) 로컬 Studio(`http://127.0.0.1:54323`) SQL Editor에서 등록한다. `supabase db reset` 후에는 다시 등록해야 한다.
+   ```sql
+   insert into teachers (id, email, name, role)
+   select id, email, '본인', 'admin' from auth.users where email = '본인@gmail.com';
+   ```
+5. 브라우저 주소는 `localhost:3000`과 `127.0.0.1:3000` 중 하나로 통일한다 — 호스트가 다르면 쿠키가 달라 PKCE 교환이 실패한다.
+
+## 5. 로컬 검증 체크리스트
 
 - [ ] 로그아웃 상태로 `/` 접속 → `/login`으로 이동
 - [ ] 등록되지 않은 Google 계정으로 로그인 → "등록되지 않았거나 비활성화된 계정" 안내, 세션 없음

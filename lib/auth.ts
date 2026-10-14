@@ -47,7 +47,7 @@ export async function requireAdmin(): Promise<Teacher> {
 async function getOrigin(): Promise<string> {
   const h = await headers();
   const host = h.get('x-forwarded-host') ?? h.get('host');
-  const proto = h.get('x-forwarded-proto') ?? (host?.startsWith('localhost') ? 'http' : 'https');
+  const proto = h.get('x-forwarded-proto') ?? (/^(localhost|127\.0\.0\.1)(:|$)/.test(host ?? '') ? 'http' : 'https');
   if (!host) throw new Error('요청 host를 확인할 수 없습니다.');
   return `${proto}://${host}`;
 }
