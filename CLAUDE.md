@@ -14,6 +14,7 @@
 - **마스터 관리(설정) 화면 구현 완료**: `/settings`(관리자 전용, 상단 메뉴의 "설정") — 교사·학생·반 탭, 교사 초대(첫 로그인 시 자동 활성화), 전역 설정(`teachers_can_view_all`, `show_late_button`). 마이그레이션 `0007`이 필요하다. 설계: [docs/screens/master-management.md](docs/screens/master-management.md).
 - **교사 출석 구현 완료**: 출석 입력 화면(`/`)의 `학생 | 교사` 탭에서 교사(`role='teacher'`) 출석을 기록한다. 마이그레이션 `0008`이 필요하다. 설계: [docs/screens/teacher-attendance.md](docs/screens/teacher-attendance.md).
 - **반별 주간 총평 · 주별 모아보기 구현 완료**: 출석 입력 화면(`/`) 학생 탭 하단의 반별 주간 총평(반·주당 1건 공동 작성) · 통계(`/statistics`) 기본 화면인 주별 모아보기(반별 출석·코멘트·총평 + 목사님 답글, 기존 월간 통계는 `월별` 서브 탭). 마이그레이션 `0009`가 필요하다. 설계: [docs/screens/weekly-review.md](docs/screens/weekly-review.md).
+- **통계 대시보드 설계 확정(구현 전)**: 통계(`/statistics`)에 관리자 전용 `대시보드` 탭(관리자 기본 탭) — 요약 카드·주별/월별 추세·반별 비교, PC 우선 + 모바일 반응형. 마이그레이션 `0011`(`attendance_trend`)이 필요하다. 설계: [docs/screens/admin-dashboard.md](docs/screens/admin-dashboard.md).
 - **아직 안 된 것**: 출석 기록 원본 엑셀 내보내기(통계 리포트만 구현됨), 교사 출석의 통계·엑셀·이력 화면, 주별 모아보기 엑셀 내보내기, Supabase Auth Redirect URL에 Vercel 프로덕션 도메인 등록 확인, 프로덕션 최초 관리자 계정(`teachers`) 등록.
 - `0001`~`0010`은 프로덕션에 모두 적용 완료(`0010` 가입 전 교사 출석 포함). `lib/database.types.ts`도 적용 후 재생성·커밋되어 더 이상 수기 추가분이 아니다.
 
@@ -114,7 +115,7 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 
 로그인(Google 계정) → 출석 입력(반/날짜 선택은 별도 화면 없이 이 화면 상단 컨텍스트 바에서 처리 — 교사는 담당 반만, 관리자는 전체+필터, 날짜 기본값은 이번 주 일요일. 학생 리스트 + 상태 버튼 + 당일 코멘트 + 반 하나 선택 시 하단에 반별 주간 총평. 상단 `학생 | 교사` 탭으로 교사 출석도 같은 화면에서 입력 — [docs/screens/teacher-attendance.md](docs/screens/teacher-attendance.md). 상세 설계: [docs/screens/attendance-input.md](docs/screens/attendance-input.md)) → 학생 상세(출석 이력 + 프로필 메모, 상세 설계: [docs/screens/student-detail.md](docs/screens/student-detail.md))
 
-통계 화면의 기본 화면은 반별 출석·코멘트·주간 총평 + 목사님 답글을 모아 보는 "주별 모아보기"이고, 기존 월간 출석률 통계는 "월별" 서브 탭이다 — [docs/screens/weekly-review.md](docs/screens/weekly-review.md), [docs/screens/statistics.md](docs/screens/statistics.md).
+통계 화면의 기본 화면은 반별 출석·코멘트·주간 총평 + 목사님 답글을 모아 보는 "주별 모아보기"이고(관리자는 `대시보드` 탭이 기본 — [docs/screens/admin-dashboard.md](docs/screens/admin-dashboard.md), 구현 전), 기존 월간 출석률 통계는 "월별" 서브 탭이다 — [docs/screens/weekly-review.md](docs/screens/weekly-review.md), [docs/screens/statistics.md](docs/screens/statistics.md).
 
 엑셀 내보내기는 별도 화면이 아니라 각 조회 화면(출석 입력 목록, 통계)에 "엑셀로 내보내기" 버튼으로 곁들인다 — 서버(Route Handler)에서 `exceljs`로 `.xlsx`를 생성해 다운로드시킨다 (SheetJS `xlsx`는 npm 배포판에 미패치 취약점이 있어 사용하지 않는다).
 

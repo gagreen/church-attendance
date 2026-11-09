@@ -14,10 +14,11 @@ const NAV_ITEMS = [
 export type AppNavKey = (typeof NAV_ITEMS)[number]['key'];
 
 // 상단 공용 헤더: 사용자 정보 + 화면 이동 + 로그아웃. 화면이 늘어나면 NAV_ITEMS에 항목을 추가한다.
-export function AppHeader({ teacher, current }: { teacher: Teacher; current: AppNavKey }) {
+// wide: 본문이 PC에서 넓어지는 화면(통계)에서 헤더 폭도 맞춘다.
+export function AppHeader({ teacher, current, wide = false }: { teacher: Teacher; current: AppNavKey; wide?: boolean }) {
   return (
     <header className="border-b border-zinc-200 dark:border-zinc-800">
-      <div className="mx-auto flex w-full max-w-3xl items-center justify-between px-4 py-3">
+      <div className={`mx-auto flex w-full max-w-3xl items-center justify-between px-4 py-3 ${wide ? 'lg:max-w-6xl' : ''}`}>
         <div>
           <p className="text-sm font-semibold">교회 출석 관리</p>
           <p className="text-xs text-zinc-500">
