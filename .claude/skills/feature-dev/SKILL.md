@@ -1,6 +1,6 @@
 ---
 name: feature-dev
-description: 교회 출석 앱의 기능 개발 오케스트레이터. 설계 문서 확인 → 마이그레이션·코드 구현(implementer) → RLS·테스트·빌드·화면 검증(verifier) → 문서 갱신 → 커밋 전 보고까지 한 흐름으로 진행한다. "기능 구현해줘", "○○ 화면 만들어줘", "아직 안 된 것 중 ○○ 진행", "마이그레이션 추가하고 화면까지" 같은 기능 개발 요청과, "검증만 다시", "verifier 다시 실행", "지적된 부분 수정", "이전 결과 보완" 같은 후속 요청에 사용한다. 한 줄 수정·질문·문서만 고치는 작업·커밋만 하는 요청(/feature-commit-merge)에는 사용하지 않는다.
+description: 교회 출석 앱의 기능 개발 오케스트레이터. 설계 문서 확인 → 마이그레이션·코드 구현(implementer) → RLS·테스트·빌드·화면 검증(verifier) → 문서 갱신 → 커밋 계획 보고 → 승인 범위까지 커밋·병합·push를 한 흐름으로 진행한다. "기능 구현해줘", "○○ 화면 만들어줘", "아직 안 된 것 중 ○○ 진행", "마이그레이션 추가하고 화면까지" 같은 기능 개발 요청과, "검증만 다시", "verifier 다시 실행", "지적된 부분 수정", "이전 결과 보완", "계획대로 커밋" 같은 후속 요청에 사용한다. 한 줄 수정·질문·문서만 고치는 작업이나, 하네스와 무관한 변경을 커밋만 하는 요청에는 사용하지 않는다.
 ---
 
 # feature-dev 오케스트레이터
@@ -38,9 +38,11 @@ description: 교회 출석 앱의 기능 개발 오케스트레이터. 설계 �
 - 변경 파일 요약, 새 마이그레이션 번호(프로덕션 `supabase db push`는 사용자가 직접 해야 함을 명시)
 - 검증 결과: 통과 항목 / 실패 항목 / 수동 확인 필요 항목
 - 문서 갱신 내역
-- 마지막 안내: "커밋하려면 `/feature-commit-merge`를 직접 실행해 주세요."
+- 커밋 계획: `references/commit-plan.md`대로 `_workspace/03_commit_plan.md`를 작성해 함께 보여 준다.
+- 마지막 질문: 실행 범위(커밋까지 / main 병합까지 / push까지)
 
-`/feature-commit-merge`는 사용자만 실행할 수 있는 스킬이라(모델 호출 차단) Skill 도구로 부를 수 없다. 같은 절차를 git 명령으로 흉내 내지 말고 사용자에게 실행을 요청한다. 커밋·push는 하지 않는다.
+## 6단계: 커밋 (승인 범위까지만)
+사용자가 고른 범위까지 `references/commit-plan.md`의 실행 절차를 따른다. 승인 없이 커밋·병합·push하지 않는다. `/feature-commit-merge`는 쓰지 않는다.
 
 ## 오류 처리
 - 에이전트 호출이 실패하면 한 번 재시도한다. 다시 실패하면 그 단계를 누락으로 보고서에 적고 진행 가능한 단계만 진행한다.
@@ -53,10 +55,11 @@ description: 교회 출석 앱의 기능 개발 오케스트레이터. 설계 �
 | --- | --- | --- |
 | `_workspace/01_implementer_summary.md` | implementer | verifier, 메인 |
 | `_workspace/02_verifier_report.md` | verifier | implementer(수정 시), 메인 |
+| `_workspace/03_commit_plan.md` | 메인 | 사용자(승인), 메인(6단계 실행) |
 
-RLS 확인 방법: `references/rls-check.md`.
+RLS 확인 방법: `references/rls-check.md`. 커밋 규칙: `references/commit-plan.md`.
 
 ## 테스트 시나리오
-- **정상 흐름:** "주별 모아보기 엑셀 내보내기 구현해줘" → 1단계에서 `docs/screens/weekly-review.md` 확인 → implementer가 Route Handler·`lib/xlsx` 함수·테스트 작성(마이그레이션 없음) → verifier가 정적 검사 통과, RLS "해당 없음", 화면은 로그인 때문에 "수동 확인 필요" → 5단계 보고 후 커밋 여부 질문.
+- **정상 흐름:** "주별 모아보기 엑셀 내보내기 구현해줘" → 1단계에서 `docs/screens/weekly-review.md` 확인 → implementer가 Route Handler·`lib/xlsx` 함수·테스트 작성(마이그레이션 없음) → verifier가 정적 검사 통과, RLS "해당 없음", 화면은 로그인 때문에 "수동 확인 필요" → 5단계에서 커밋 계획(`feat:` 1개, 브랜치 `feat/weekly-overview-export`)과 실행 범위 질문 → "main 병합까지" 선택 시 커밋 후 ff 병합, push는 하지 않음.
 - **오류 흐름:** 마이그레이션을 추가했는데 교사 계정으로 조회가 0건 → verifier `결과: 실패 1건`(기대 n건 vs 실제 0건) → implementer에 SendMessage로 정책 수정 → 재검증 통과 → 보고. 2회 후에도 실패면 실패 내역과 함께 멈춘다.
 - **환경 오류:** Docker가 꺼져 `supabase start` 실패 → RLS 검사 "실행 불가"로 보고, 정적 검사·나머지는 계속, 최종 보고에 누락 명시.
