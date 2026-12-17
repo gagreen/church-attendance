@@ -4,6 +4,8 @@
 
 > **구현 상태**: 화면·Server Action·마이그레이션(`0007_master_management.sql`)·초대 수락 로직(OAuth 콜백)·`show_late_button` 반영까지 구현했다. 마이그레이션은 프로덕션에 `supabase db push` 전까지 미적용이다. 설계 대비 추가한 것: 교사 수정에서 **역할 변경**, 학생 수정에서 **이름 변경**(오타 정정), 마지막 활성 관리자 보호(DB 트리거).
 
+> **부서 확대 후 바뀌는 점 (설계 확정, 구현 전)**: 진입 조건이 "현재 부서 admin"이 되고, 전역 설정은 부서 설정(조회 스위치·지각 버튼·학년/나이/개월 수 표시)이 된다. 교사 탭의 초대 흐름(`teacher_invites`·`claim_teacher_invite()`·초대 취소)은 교사 등록(이름·이메일 사전 등록 또는 기존 사용자 바로 연결)·배정 대기 목록·수동 연결로 대체된다. 학생 탭의 학년 선택은 생년월일 + Grade Offset 입력이 된다. 교회 관리자에게 `부서` 탭이 추가된다. 구현 전까지 이 문서는 현재 동작을 설명한다 — [multi-department.md](multi-department.md).
+
 ## 화면 목적 & 권한
 
 교사·학생·반 마스터 데이터를 관리자가 직접 등록/수정/비활성화한다. **이 화면 전체는 `role='admin'`만 접근한다** — 메뉴 자체를 관리자가 아니면 렌더링하지 않고, `teachers_write`/`students_write`/`classes_write`/`app_settings_update` RLS 정책이 DB 레벨에서도 동일하게 막아준다(이중 방어).
