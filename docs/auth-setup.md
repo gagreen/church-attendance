@@ -76,6 +76,8 @@ update app_settings set teachers_can_view_all = false;  -- 담당 반만 허용
 
 ## 4. 로컬 Supabase에서 Google 로그인
 
+> 역할별 화면 확인만 필요하면 Google 설정 없이 `/login`의 "테스트 계정으로 로그인" 버튼(개발 모드 전용, `supabase/seed.sql` 시드 계정·공통 비밀번호 `password123`)을 쓴다. 아래 절차는 실제 Google 로그인 흐름을 검증할 때만 필요하다.
+
 `npm run dev`는 `.env.development`의 로컬 Supabase(`supabase start`)를 쓰므로, 로컬 Auth에도 Google을 따로 연결해야 한다. `supabase/config.toml`의 `[auth.external.google]`는 이미 켜져 있다.
 
 1. GCP OAuth 클라이언트의 **Authorized redirect URIs**에 `http://127.0.0.1:54321/auth/v1/callback`를 추가한다(프로덕션 URI와 함께 둔다).

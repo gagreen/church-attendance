@@ -45,3 +45,6 @@ supabase/snippets
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# feature-dev 하네스 중간 산출물
+_workspace*/

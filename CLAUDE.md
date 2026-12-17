@@ -47,6 +47,7 @@ Supabase Postgres (관리형 DB)
 - 로그인 동작 확인에는 Google Cloud OAuth 클라이언트 발급과 Supabase의 Google 프로바이더·Redirect URL 등록이 필요하다 — [docs/auth-setup.md](docs/auth-setup.md)를 따른다. 스키마 초기 세팅 순서는 `docs/data-model-guide.md`의 "Supabase 초기 세팅 체크리스트"를 따른다.
 - 배포는 완료됨: Vercel 프로젝트에 GitHub 저장소를 연결하고 환경변수(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`)를 Production에 등록했다. 프로덕션 도메인을 Supabase Redirect URLs에 추가하는 작업은 확인이 더 필요하다(위 "아직 안 된 것" 참고).
 - 로컬 DB는 Supabase CLI의 로컬 환경(`supabase start`, Docker 필요)을 쓴다. `supabase db reset`을 하면 마이그레이션 적용 후 `supabase/seed.sql`이 자동 실행된다 — 반 6개·학생 20명·테스트 교사 5명(관리자 1·교사 3·목사님 1)의 **로컬 전용 더미 데이터**이며 프로덕션에는 절대 실행하지 않는다.
+- 로컬 테스트 계정 로그인: 시드 계정 5개는 공통 비밀번호 `password123`로 이메일 로그인이 된다. `npm run dev`(개발 모드)에서만 `/login`에 "테스트 계정으로 로그인" 역할 버튼(관리자·김교사·이교사·박교사·최목사)이 보이고, 누르면 Google OAuth 없이 바로 로그인된다(이후 `teachers` 화이트리스트 확인은 동일). 계정 목록은 `lib/seedAccounts.ts`, 비밀번호는 `lib/auth.ts`(서버 전용)에 있다. 프로덕션 빌드에서는 버튼이 렌더되지 않고 Server Action(`signInAsSeedUser`)도 거부한다.
 - Supabase의 `project-ref`, API 키 등 프로젝트별 민감정보는 `.env.development`/`.env.production`에만 두고(`.env.local`은 모든 모드에 로드되므로 쓰지 않는다) `.gitignore`에 포함해 커밋하지 않는다. 대신 `.env.example`을 키 이름만 채운 템플릿으로 커밋해 둔다. `supabase/.temp`(link 캐시)도 커밋하지 않는다.
 - 로컬 저장소에는 앱 코드(`app/`, `lib/`, `components/`)와 `supabase/migrations/*.sql`(스키마 버전 관리), `docs/`만 존재한다. 실제 DB 데이터와 Auth 사용자 목록은 Supabase 클라우드 프로젝트에 있다.
 
@@ -60,6 +61,7 @@ npm test                    # Vitest 유닛 테스트 1회 실행 (lib/ 순수 �
 npx tsc --noEmit            # 타입 체크만
 supabase start              # 로컬 Supabase(Docker) 실행 — DB/Auth 로컬 테스트용
 supabase db reset           # 로컬 DB를 마이그레이션 + seed.sql로 초기화 (로컬 전용)
+supabase test db            # 로컬 DB에 supabase/tests/*.sql(pgTAP) 실행 — 역할별 RLS 기대값 검증
 supabase migration list     # 로컬/원격 마이그레이션 적용 현황 비교
 supabase db push            # 미적용 마이그레이션을 연결된 원격 프로젝트에 적용 (DB 비밀번호 필요)
 supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변경 후 타입 재생성
@@ -69,9 +71,10 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 
 ## 테스트 방법
 
-- 순수 로직(날짜 계산, 입력 검증, 엑셀 생성, 파라미터 파싱 등)은 `lib/`에 일반 함수로 분리하고 같은 위치에 `*.test.ts`로 Vitest 유닛 테스트를 둔다(현재 `lib/date`, `lib/redirect`, `lib/masterValidation`, `lib/statisticsParams`, `lib/weeklyReviewParams`, `lib/weeklyOverview`, `lib/xlsx`, `lib/db/students`, `lib/db/teacherAttendance` 테스트가 있다). 화면·Server Action·RLS 정책에는 자동화 테스트가 없다.
+- 순수 로직(날짜 계산, 입력 검증, 엑셀 생성, 파라미터 파싱 등)은 `lib/`에 일반 함수로 분리하고 같은 위치에 `*.test.ts`로 Vitest 유닛 테스트를 둔다(현재 `lib/date`, `lib/redirect`, `lib/masterValidation`, `lib/statisticsParams`, `lib/weeklyReviewParams`, `lib/weeklyOverview`, `lib/xlsx`, `lib/db/students`, `lib/db/teacherAttendance`, `lib/seedAccounts` 테스트가 있다). 화면·Server Action에는 자동화 테스트가 없다.
 - DB를 다루는 로직은 `supabase start`로 띄운 로컬 Postgres(`supabase db reset`으로 시드 적용)에 대해 실행하며 검증한다. 프로덕션 Supabase 프로젝트에 직접 테스트하지 않는다.
-- 마이그레이션·RLS 변경 시에는 시드의 관리자/교사/목사님 계정으로 각각 조회·쓰기가 의도대로 되는지 확인한다(권한은 계정별로 결과가 달라진다).
+- 마이그레이션·RLS 변경 시에는 시드의 관리자/교사/목사님 계정으로 각각 조회·쓰기가 의도대로 되는지 확인한다(권한은 계정별로 결과가 달라진다). 핵심 정책(학생·출석 조회의 `teachers_can_view_all` on/off, `teachers` 조회, `app_settings` 수정, 교사 출석 쓰기, 총평 답글 쓰기)은 `supabase/tests/rls.test.sql`(pgTAP)에 있고 `supabase db reset` 후 `supabase test db`로 확인한다. 새 정책은 수동으로 확인한 뒤 이 파일에 케이스를 추가한다.
+- 화면의 역할별 동작은 개발 서버의 `/login` 테스트 계정 버튼으로 역할을 바꿔 가며 확인한다.
 - UI 변경은 로컬 개발 서버(또는 배포 연결 후 Vercel Preview Deployment)에서 반응형(모바일 폭 포함) 동작을 직접 확인한다.
 
 ## 데이터 모델 — Supabase Postgres
@@ -132,7 +135,7 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 ## 저장소 규칙
 
 - 커밋 전에 사용자에게 확인한다.
-- /feature-commit-merge 스킬을 사용해서 커밋하는 것을 지향한다.
+- /feature-commit-merge 스킬을 사용해서 커밋하는 것을 지향한다. 단, `feature-dev` 하네스로 진행한 작업은 하네스의 커밋 계획 규칙을 따른다.
 - `docs/data-model-guide.md`와 이 CLAUDE.md는 기능 변경 시 함께 갱신 대상인지 확인하고, 확정된 설계를 코드가 벗어나면 둘 중 하나가 최신화되어야 한다.
 - `supabase/migrations/*.sql`은 스키마 변경의 단일 소스다 — Supabase Studio에서 직접 테이블을 고치고 마이그레이션 파일에 반영하지 않는 방식은 지양한다(드리프트 방지).
 
@@ -160,3 +163,15 @@ P3 범위(통계, 마스터 관리 UI)를 P1 작업 중에 먼저 구현하려 �
 ## 참고
 
 - 이전 Google Apps Script + Google Sheet 기반 설계 및 기획 원문(Draft v0.3, 2026-08-31, [Artifact 링크](https://claude.ai/code/artifact/01de7a18-2482-4174-8556-725b04958d75))은 현재 스택과 다르므로 참고용으로만 남겨둔다. 화면 흐름·권한 모델의 취지는 이어받았지만 아키텍처·데이터 모델 세부는 이 문서가 최신이다.
+
+## 하네스: 기능 개발
+
+**목표:** 설계 문서 확인 → 마이그레이션·코드 구현 → RLS·테스트·빌드·화면 검증 → 문서 갱신 → 커밋 계획 보고 → 승인 범위까지 커밋을 한 흐름으로 처리한다.
+
+**호출 조건:** 기능 구현·화면 추가·마이그레이션을 포함한 개발 요청과 그 후속 수정·재검증 요청에는 `feature-dev` 스킬을 사용한다. 질문, 한 줄 수정, 문서만 고치는 작업에는 직접 처리해도 된다.
+
+**변경 이력:**
+| 날짜 | 변경 내용 | 대상 | 사유 |
+| --- | --- | --- | --- |
+| 2026-12-17 | Harness v2로 처음 구성 (implementer·verifier + feature-dev) | 전체 | - |
+| 2026-12-17 | 커밋 계획 단계 추가, `/feature-commit-merge` 대신 자체 규칙으로 커밋·병합·push(승인 범위까지) | feature-dev, implementer | `/feature-commit-merge`는 모델이 호출할 수 없어 하네스 흐름이 끊김 |
