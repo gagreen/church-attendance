@@ -67,6 +67,25 @@ export function StudentAttendancePanel({
     setTimeout(() => setToast((current) => (current === message ? null : current)), 3000);
   }
 
+  // 지금 보고 있는 날짜. 반·날짜를 바꾸는 순간의 플러시 결과가 새 날짜 목록에 잘못 반영되지 않게 비교한다.
+  const dateRef = useRef(date);
+  useEffect(() => {
+    dateRef.current = date;
+  }, [date]);
+
+  // 이전 부서 기록이 있어 서버가 저장하지 않은 학생: 낙관적으로 바꾼 표시를 되돌리고 읽기 전용으로 바꾼다.
+  const markSkipped = useCallback((targetDate: string, skippedIds: string[]) => {
+    if (skippedIds.length === 0) return;
+    showToast(`이전 부서에서 이미 기록된 학생 ${skippedIds.length}명은 저장하지 않았습니다.`);
+    if (targetDate !== dateRef.current) return;
+    const skipped = new Set(skippedIds);
+    setRows((current) =>
+      current.map((r) =>
+        skipped.has(r.studentId) ? { ...r, status: null, comment: null, recordedInOtherDepartment: true } : r
+      )
+    );
+  }, []);
+
   // 지금까지 쌓인 변경분을 서버로 보낸다. 실패해도 로컬 입력(rows)은 그대로 두고 버퍼에 남겨서 다음
   // 플러시 시점에 다시 시도한다 — 반/날짜를 바꾸거나 화면을 벗어나는 순간 되돌리면 교사가 방금 누른
   // 내용이 사라져 보이므로, 실패 신호만 토스트로 준다.
@@ -76,13 +95,15 @@ export function StudentAttendancePanel({
       if (entries.length === 0) return;
       try {
         const result = await saveAttendanceBatch({ date: targetDate, entries });
-        if (result.ok) clearPending();
-        else showToast(result.error);
+        if (result.ok) {
+          clearPending();
+          markSkipped(targetDate, result.skippedStudentIds);
+        } else showToast(result.error);
       } catch {
         showToast('저장에 실패했습니다. 다시 시도해 주세요.');
       }
     },
-    [getPendingEntries, clearPending]
+    [getPendingEntries, clearPending, markSkipped]
   );
 
   // 반/날짜 변경 시 재조회 시작을 알리는 로딩 상태 전환(load 내부 setLoadState) — 실제 데이터는 비동기
@@ -129,7 +150,7 @@ export function StudentAttendancePanel({
   }
 
   function handleCloseAttendance() {
-    const missing = rows.filter((r) => r.status === null);
+    const missing = rows.filter((r) => r.status === null && !r.recordedInOtherDepartment);
     const entries = getPendingEntries();
     if (closing || (missing.length === 0 && entries.length === 0)) return;
     if (missing.length > 0 && !window.confirm(`입력하지 않은 ${missing.length}명을 모두 결석으로 저장할까요?`))
@@ -153,6 +174,7 @@ export function StudentAttendancePanel({
       .then((result) => {
         if (result.ok) {
           clearPending();
+          markSkipped(date, result.skippedStudentIds);
         } else {
           rollbackMissing();
           showToast(result.error);
@@ -176,6 +198,7 @@ export function StudentAttendancePanel({
 
   const summary = rows.reduce(
     (acc, r) => {
+      if (r.recordedInOtherDepartment) return acc; // 이전 부서 기록은 이 부서 집계에서 뺀다
       if (r.status === '출석') acc.출석 += 1;
       else if (r.status === '지각') acc.지각 += 1;
       else if (r.status === '공예배') acc.공예배 += 1;
@@ -201,7 +224,7 @@ export function StudentAttendancePanel({
           <button
             type="button"
             onClick={handleCloseAttendance}
-            disabled={closing || loadState !== 'ready' || (!rows.some((r) => r.status === null) && dirtyIds.size === 0)}
+            disabled={closing || loadState !== 'ready' || (!rows.some((r) => r.status === null && !r.recordedInOtherDepartment) && dirtyIds.size === 0)}
             className="shrink-0 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             {closing ? '처리 중…' : '출석 종료'}

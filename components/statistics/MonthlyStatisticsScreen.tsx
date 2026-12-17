@@ -204,7 +204,10 @@ export function MonthlyStatisticsScreen({
                         className="flex flex-col gap-0.5 px-3 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-900"
                       >
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-sm font-medium">{s.studentName}</span>
+                          <span className="text-sm font-medium">
+                            {s.studentName}
+                            <span className="ml-1.5 text-xs font-normal text-zinc-500">{s.gradeLabel ?? '미지정'}</span>
+                          </span>
                           <span className="text-sm font-semibold tabular-nums">{formatRate(s.presentRate)}</span>
                         </div>
                         <p className="text-xs text-zinc-500">

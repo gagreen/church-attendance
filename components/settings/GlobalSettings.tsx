@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { setShowLateButton, setTeachersCanViewAll } from '@/app/actions/teachers';
+import { setAgeDisplay, setShowLateButton, setTeachersCanViewAll } from '@/app/actions/teachers';
 import type { DepartmentSettings } from '@/app/actions/settings';
-import { SectionHeader, Toggle } from './ui';
+import { AGE_DISPLAY_LABELS, isAgeDisplay } from '@/lib/studentAge';
+import { SectionHeader, Toggle, useDepartmentId } from './ui';
 
 // 각 항목은 토글 즉시 저장한다. 낙관적으로 먼저 바꿔 보여주고, 실패하면 이전 값으로 되돌리며 토스트를 띄운다.
 export function GlobalSettings({
@@ -13,6 +14,7 @@ export function GlobalSettings({
   settings: DepartmentSettings;
   showToast: (message: string) => void;
 }) {
+  const departmentId = useDepartmentId();
   const [values, setValues] = useState(settings);
   const [savingKey, setSavingKey] = useState<keyof DepartmentSettings | null>(null);
 
@@ -52,7 +54,7 @@ export function GlobalSettings({
             label="교사 전체보기 허용"
             checked={values.teachersCanViewAll}
             disabled={savingKey === 'teachersCanViewAll'}
-            onChange={(next) => change('teachersCanViewAll', next, (value) => setTeachersCanViewAll({ value }))}
+            onChange={(next) => change('teachersCanViewAll', next, (value) => setTeachersCanViewAll({ departmentId, value }))}
           />
         </li>
         <li className="flex items-center justify-between gap-3 py-1 pl-3 pr-1">
@@ -64,8 +66,29 @@ export function GlobalSettings({
             label="지각 버튼 표시"
             checked={values.showLateButton}
             disabled={savingKey === 'showLateButton'}
-            onChange={(next) => change('showLateButton', next, (value) => setShowLateButton({ value }))}
+            onChange={(next) => change('showLateButton', next, (value) => setShowLateButton({ departmentId, value }))}
           />
+        </li>
+        <li className="flex items-center justify-between gap-3 py-2 pl-3 pr-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">학생 표시</p>
+            <p className="text-xs text-zinc-500">출석·학생 상세·통계에서 학생 옆에 보일 값입니다. 생년월일로 계산합니다.</p>
+          </div>
+          <select
+            aria-label="학생 표시"
+            value={values.ageDisplay}
+            disabled={savingKey === 'ageDisplay'}
+            onChange={(e) => {
+              if (isAgeDisplay(e.target.value)) change('ageDisplay', e.target.value, (value) => setAgeDisplay({ departmentId, value }));
+            }}
+            className="rounded-lg border border-zinc-300 bg-transparent px-2 py-1.5 text-sm dark:border-zinc-700"
+          >
+            {Object.entries(AGE_DISPLAY_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
         </li>
       </ul>
     </section>

@@ -73,19 +73,17 @@ export async function listMyMemberships(teacherId: string): Promise<Membership[]
     .map((m) => ({ department: toDepartment(m.departments!), role: m.role as TeacherRole }));
 }
 
-// 소속이 없는 교회 관리자가 들어갈 기본 부서(정렬상 첫 활성 부서). 부서가 하나도 없으면 null.
-export async function findFirstDepartment(): Promise<Department | null> {
+// 활성 부서 전체(교회 관리자의 부서 선택 목록), 부서 순서(sort_order → 이름)대로.
+export async function listActiveDepartments(): Promise<Department[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('departments')
     .select(DEPARTMENT_COLUMNS)
     .eq('is_active', true)
     .order('sort_order')
-    .order('name')
-    .limit(1)
-    .maybeSingle();
+    .order('name');
   if (error) throw new Error(`departments 조회 실패: ${error.message}`);
-  return data ? toDepartment(data) : null;
+  return (data ?? []).map(toDepartment);
 }
 
 // 로그인할 때마다 호출: 본인 계정 행 생성(없을 때만) + 이메일로 사전 등록된 소속 연결.

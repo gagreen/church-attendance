@@ -3,10 +3,19 @@
 import { useState } from 'react';
 import { Sheet } from '@/components/attendance/Sheet';
 import { createStudent, updateStudent } from '@/app/actions/students';
-import type { ClassAdminRow, StudentAdminRow } from '@/app/actions/settings';
+import type { ClassAdminRow, OtherDepartmentClasses, StudentAdminRow } from '@/app/actions/settings';
 import { todayInKST } from '@/lib/date';
 import { ageOf, formatGrade, gradeNumberOf } from '@/lib/studentAge';
-import { Field, SectionHeader, Toggle, inputClass, primaryButtonClass, secondaryButtonClass, useAction } from './ui';
+import {
+  Field,
+  SectionHeader,
+  Toggle,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  useAction,
+  useDepartmentId,
+} from './ui';
 
 const GRADE_OFFSET_OPTIONS = [
   { value: 3, label: '+3' },
@@ -21,13 +30,16 @@ const GRADE_OFFSET_OPTIONS = [
 export function StudentsTab({
   students,
   classes,
+  otherDepartmentClasses,
   showToast,
 }: {
   students: StudentAdminRow[];
   classes: ClassAdminRow[];
+  otherDepartmentClasses: OtherDepartmentClasses[];
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
+  const departmentId = useDepartmentId();
   // 'new' = 새 학생 등록, StudentAdminRow = 수정, null = 닫힘
   const [form, setForm] = useState<'new' | StudentAdminRow | null>(null);
   const noActiveClass = !classes.some((c) => c.isActive);
@@ -81,7 +93,7 @@ export function StudentsTab({
                     label={`${s.name} 활성`}
                     checked={s.isActive}
                     disabled={pending}
-                    onChange={(isActive) => run(() => updateStudent({ studentId: s.id, isActive }))}
+                    onChange={(isActive) => run(() => updateStudent({ departmentId, studentId: s.id, isActive }))}
                   />
                 </div>
               </div>
@@ -95,6 +107,7 @@ export function StudentsTab({
           key={form === 'new' ? 'new' : form.id}
           target={form === 'new' ? null : form}
           classes={classes}
+          otherDepartmentClasses={otherDepartmentClasses}
           onClose={() => setForm(null)}
           showToast={showToast}
         />
@@ -106,15 +119,18 @@ export function StudentsTab({
 function StudentFormSheet({
   target,
   classes,
+  otherDepartmentClasses,
   onClose,
   showToast,
 }: {
   target: StudentAdminRow | null;
   classes: ClassAdminRow[];
+  otherDepartmentClasses: OtherDepartmentClasses[];
   onClose: () => void;
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
+  const departmentId = useDepartmentId();
   const activeClasses = classes.filter((c) => c.isActive);
   const [name, setName] = useState(target?.name ?? '');
   const [classId, setClassId] = useState(target?.classId ?? activeClasses[0]?.id ?? '');
@@ -125,6 +141,9 @@ function StudentFormSheet({
 
   // 수정 중인 학생의 현재 반이 비활성이어도 선택지에 남겨서, 반을 건드리지 않고 다른 항목만 저장할 수 있게 한다.
   const classOptions = classes.filter((c) => c.isActive || c.id === target?.classId);
+  // 다른 부서 반으로의 이동은 기존 학생 수정에서만 고를 수 있다(새 학생은 현재 부서에 등록).
+  const otherGroups = target ? otherDepartmentClasses : [];
+  const movingDepartment = otherGroups.find((d) => d.classes.some((c) => c.id === classId));
 
   const dirty = target
     ? name.trim() !== target.name ||
@@ -140,6 +159,7 @@ function StudentFormSheet({
     const ok = await run(() =>
       target
         ? updateStudent({
+            departmentId,
             studentId: target.id,
             name,
             classId,
@@ -147,6 +167,7 @@ function StudentFormSheet({
             gradeOffset,
           })
         : createStudent({
+            departmentId,
             name,
             classId,
             birthDate: birthDate === '' ? null : birthDate,
@@ -178,10 +199,23 @@ function StudentFormSheet({
                 {!c.isActive ? ' (비활성)' : ''}
               </option>
             ))}
+            {otherGroups.map((d) => (
+              <optgroup key={d.departmentName} label={`다른 부서: ${d.departmentName}`}>
+                {d.classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {d.departmentName} · {c.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
         </Field>
         {target && classId !== target.classId && (
-          <p className="-mt-1 text-xs text-zinc-500">반을 옮겨도 과거 출석 기록은 그 당시 반 기준으로 그대로 남습니다.</p>
+          <p className="-mt-1 text-xs text-zinc-500">
+            반을 옮겨도 과거 출석 기록은 그 당시 반 기준으로 그대로 남습니다.
+            {movingDepartment &&
+              ` 다른 부서(${movingDepartment.departmentName})로 옮기면 이 부서 목록에서 빠지고, 학생 메모는 학생과 함께 옮겨집니다.`}
+          </p>
         )}
         <Field label="생년월일">
           <input

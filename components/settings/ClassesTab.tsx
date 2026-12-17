@@ -4,7 +4,16 @@ import { useState } from 'react';
 import { Sheet } from '@/components/attendance/Sheet';
 import { createClass, updateClass } from '@/app/actions/classes';
 import type { ClassAdminRow } from '@/app/actions/settings';
-import { Field, SectionHeader, Toggle, inputClass, primaryButtonClass, secondaryButtonClass, useAction } from './ui';
+import {
+  Field,
+  SectionHeader,
+  Toggle,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  useAction,
+  useDepartmentId,
+} from './ui';
 
 export function ClassesTab({
   classes,
@@ -14,6 +23,7 @@ export function ClassesTab({
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
+  const departmentId = useDepartmentId();
   // 'new' = 새 반 등록, ClassAdminRow = 이름 수정, null = 닫힘
   const [form, setForm] = useState<'new' | ClassAdminRow | null>(null);
 
@@ -49,7 +59,7 @@ export function ClassesTab({
                   label={`${c.name} 활성`}
                   checked={c.isActive}
                   disabled={pending}
-                  onChange={(isActive) => run(() => updateClass({ classId: c.id, isActive }))}
+                  onChange={(isActive) => run(() => updateClass({ departmentId, classId: c.id, isActive }))}
                 />
               </div>
               <div className="mt-1 flex items-center justify-between gap-2">
@@ -90,6 +100,7 @@ function ClassFormSheet({
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
+  const departmentId = useDepartmentId();
   const [name, setName] = useState(target?.name ?? '');
   const canSubmit = name.trim() !== '' && name.trim() !== target?.name && !pending;
 
@@ -97,7 +108,7 @@ function ClassFormSheet({
     e.preventDefault();
     if (!canSubmit) return;
     const ok = await run(() =>
-      target ? updateClass({ classId: target.id, name }) : createClass({ name })
+      target ? updateClass({ departmentId, classId: target.id, name }) : createClass({ departmentId, name })
     );
     if (ok) onClose();
   }

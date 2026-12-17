@@ -109,15 +109,17 @@ type AttendanceViewRow = {
   studentName: string;
   classId: string;
   className: string;
-  grade: '중1' | '중2' | '중3' | '고1' | '고2' | '고3' | null;
+  gradeLabel: string | null; // 선택한 날짜 기준 학년/나이/개월 수(부서 age_display), null = 미지정
   status: '출석' | '지각' | '결석' | '공예배' | null; // null = 미체크
   comment: string | null;
+  recordedInOtherDepartment: boolean; // 아래 "다른 부서에서 옮겨 온 학생"
 };
 
 // 반환: AttendanceViewRow[] — 이미 grade desc + name asc 정렬, is_active=false 제외 적용된 상태
 ```
 
 - 내부 쿼리는 `lib/db/students.ts`(반/전체 학생 목록 + 정렬)와 `lib/db/attendance.ts`(해당 날짜의 기존 기록 조회 후 학생 목록과 병합)로 분리한다.
+- **다른 부서에서 옮겨 온 학생**: 같은 날짜에 이전 부서(현재 반과 다른 부서의 반) 기록이 있는 학생은 DB 함수 `students_recorded_elsewhere(date, student_ids)`(security definer — 이전 부서 기록을 볼 수 없는 교사도 판정되도록, 학생 id만 돌려주고 이전 부서·상태·코멘트는 주지 않음)로 판정한다. 그 행은 상태·코멘트를 비우고 `이전 부서에서 기록됨`으로 읽기 전용 표시하며, 요약 바·출석 종료 대상에서 뺀다. `(date, student_id)`가 유일해서 저장하면 이전 부서 기록을 덮어쓰기 때문이다. 같은 부서 안의 반 이동은 그대로 표시한다. 일괄 저장·출석 종료·beacon(`/api/attendance/flush`)은 그 학생만 빼고 나머지를 저장하며, 일괄 저장·출석 종료는 결과의 `skippedStudentIds`로 알려 준다. 화면은 그 학생의 낙관적 표시(입력·결석 채움)를 되돌려 읽기 전용으로 바꾸고 안내 토스트를 띄운다. 학생 상세의 단건 수정은 그 기록 자체(당시 반 유지)를 고치는 것이라 막지 않는다.
 - `recorded_by`, `recorded_at`, `last_modified_*` 등 감사 필드는 이 화면에 내려주지 않는다(코드 스타일 원칙: 화면별 최소 데이터).
 
 ### 저장: 탭마다 즉시 저장하지 않고 일괄 저장한다(API 호출 절약)

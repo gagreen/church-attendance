@@ -11,7 +11,8 @@ export default async function SettingsPage() {
   return (
     <main className="flex flex-1 flex-col">
       <AppHeader teacher={teacher} current="settings" />
-      <SettingsScreen data={data} />
+      {/* 부서가 바뀌면(다른 탭의 부서 전환 뒤 재렌더) 설정 값·열린 편집 시트 같은 화면 상태를 새 부서 데이터로 다시 시작한다 */}
+      <SettingsScreen key={data.departmentId} data={data} />
     </main>
   );
 }

@@ -3,7 +3,7 @@ import { getAccess } from '@/lib/auth';
 import { parseAttendanceFlushBody } from '@/lib/attendanceFlushBody';
 import { upsertAttendanceBatch } from '@/lib/db/attendance';
 import { upsertTeacherAttendanceBatch } from '@/lib/db/teacherAttendance';
-import { assertTeacherAttendanceTargets, withCurrentClasses } from '@/lib/permissions';
+import { assertTeacherAttendanceTargets, splitRecordedElsewhere, withCurrentClasses } from '@/lib/permissions';
 
 // `navigator.sendBeacon`이 치는 전용 엔드포인트. 탭을 닫거나 다른 곳으로 이동하는 순간에는 Server
 // Action(fetch) 응답을 기다릴 수 없어 신뢰할 수 없다 — sendBeacon은 페이지가 사라져도 브라우저가 전송을
@@ -26,8 +26,9 @@ export async function POST(request: Request) {
 
   try {
     if (body.kind === 'student') {
-      const entries = await withCurrentClasses(access.teacher, body.entries);
-      await upsertAttendanceBatch({ date: body.date, entries, teacherId: access.teacher.id });
+      // 이전 부서 기록이 있는 학생은 빼고 나머지만 저장한다(beacon 응답은 아무도 읽지 않는다).
+      const { kept } = await splitRecordedElsewhere(body.date, await withCurrentClasses(access.teacher, body.entries));
+      await upsertAttendanceBatch({ date: body.date, entries: kept, teacherId: access.teacher.id });
     } else {
       await assertTeacherAttendanceTargets(access.teacher, body.entries.map((e) => e.memberId));
       await upsertTeacherAttendanceBatch({

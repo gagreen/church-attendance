@@ -1,7 +1,9 @@
 import type { NextRequest } from 'next/server';
 import { getAccess } from '@/lib/auth';
 import { getClassStatisticsResult } from '@/lib/db/statistics';
+import { resolveClassDepartment } from '@/lib/permissions';
 import { parseStatisticsParams } from '@/lib/statisticsParams';
+import { AGE_DISPLAY_LABELS } from '@/lib/studentAge';
 import { buildStatisticsWorkbook } from '@/lib/xlsx';
 
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -23,12 +25,23 @@ export async function GET(request: NextRequest) {
   );
   if (!params) return errorResponse('잘못된 통계 조회 조건입니다.', 400);
 
+  let department;
   try {
-    const result = await getClassStatisticsResult(params.classId, params.month, access.teacher.department);
+    department = await resolveClassDepartment(access.teacher, params.classId);
+  } catch {
+    return errorResponse('접근 권한이 없는 반입니다.', 403);
+  }
+
+  try {
+    const result = await getClassStatisticsResult(params.classId, params.month, department);
     // result.classes는 접근 가능한 전체 반이라 선택한 반 이름도 여기서 찾을 수 있다.
     const selectedClassName =
       params.classId === 'all' ? null : (result.classes.find((c) => c.classId === params.classId)?.className ?? null);
-    const body = await buildStatisticsWorkbook(result, { month: params.month, selectedClassName });
+    const body = await buildStatisticsWorkbook(result, {
+      month: params.month,
+      selectedClassName,
+      ageHeader: AGE_DISPLAY_LABELS[department.ageDisplay],
+    });
 
     const filename = `attendance-statistics-${params.month}.xlsx`;
     return new Response(body, {

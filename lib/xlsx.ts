@@ -25,6 +25,7 @@ const NO_RECORD = '-'; // 기록이 0건이라 출석률을 정의할 수 없음
 export type StatisticsWorkbookOptions = {
   month: string; // YYYY-MM
   selectedClassName: string | null; // 학생별 시트에 쓸 반 이름 (전체면 null)
+  ageHeader: string; // 학생별 시트의 학년/나이/개월 수 열 이름(부서 표시 설정)
 };
 
 export async function buildStatisticsWorkbook(
@@ -64,6 +65,7 @@ export async function buildStatisticsWorkbook(
     const detail = workbook.addWorksheet(sheetName(`학생별 ${label}`));
     detail.columns = [
       { header: '이름', key: 'name', width: 14 },
+      { header: options.ageHeader, key: 'age', width: 10 },
       { header: RATE_HEADER, key: 'rate', width: 11 },
       { header: '출석', key: 'present', width: 8 },
       { header: '지각', key: 'late', width: 8 },
@@ -75,6 +77,7 @@ export async function buildStatisticsWorkbook(
     for (const s of result.students) {
       detail.addRow({
         name: s.studentName,
+        age: s.gradeLabel ?? '미지정',
         rate: s.presentRate ?? NO_RECORD,
         present: s.counts.출석,
         late: s.counts.지각,

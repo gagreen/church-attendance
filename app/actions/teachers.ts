@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireAdmin } from '@/lib/auth';
+import { DEPARTMENT_ADMIN_ERROR, requireDepartmentAdmin } from '@/lib/auth';
 import { toFailure, type SaveResult } from '@/lib/actionResult';
 import {
   addDepartmentMember,
@@ -21,6 +21,7 @@ import {
   normalizeEmail,
   normalizeName,
 } from '@/lib/masterValidation';
+import { isAgeDisplay, type AgeDisplay } from '@/lib/studentAge';
 
 export type { SaveResult } from '@/lib/actionResult';
 
@@ -33,13 +34,14 @@ function parseOptionalEmail(value: unknown): string | null | false {
   return isValidEmail(email) ? email : false;
 }
 
-export type AddMemberParams = { name: string; email: string; role: TeacherRole };
+export type AddMemberParams = { departmentId: string; name: string; email: string; role: TeacherRole };
 export type AddMemberResult = { ok: true; linked: boolean } | { ok: false; error: string };
 
 // 현재 부서에 사람을 추가한다. 이미 로그인한 이메일이면 바로 소속(linked), 아니면 로그인 전 교사로 사전 등록되어
 // 즉시 교사 출석 대상이 되고, 그 이메일로 처음 로그인할 때 소속이 자동 연결된다.
 export async function addMember(params: AddMemberParams): Promise<AddMemberResult> {
-  const admin = await requireAdmin();
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
 
   const name = normalizeName(params.name);
   if (!name) return { ok: false, error: '이름을 입력해 주세요. (50자 이내)' };
@@ -57,6 +59,7 @@ export async function addMember(params: AddMemberParams): Promise<AddMemberResul
 }
 
 export type UpdateMemberParams = {
+  departmentId: string; // 화면을 렌더할 때의 부서(쿠키의 현재 부서와 다를 수 있다)
   memberId: string;
   isActive?: boolean;
   role?: TeacherRole;
@@ -64,7 +67,8 @@ export type UpdateMemberParams = {
 };
 
 export async function updateMember(params: UpdateMemberParams): Promise<SaveResult> {
-  const admin = await requireAdmin();
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
 
   if (!isUuid(params.memberId)) return { ok: false, error: '잘못된 요청입니다.' };
   if (params.isActive !== undefined && typeof params.isActive !== 'boolean') {
@@ -96,11 +100,12 @@ export async function updateMember(params: UpdateMemberParams): Promise<SaveResu
   }
 }
 
-export type UpdatePendingMemberParams = { memberId: string; name: string; email: string };
+export type UpdatePendingMemberParams = { departmentId: string; memberId: string; name: string; email: string };
 
 // 로그인 전 교사의 이름·이메일 수정(역할은 teacher 고정).
 export async function updatePendingMember(params: UpdatePendingMemberParams): Promise<SaveResult> {
-  const admin = await requireAdmin();
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
 
   if (!isUuid(params.memberId)) return { ok: false, error: '잘못된 요청입니다.' };
   const name = normalizeName(params.name);
@@ -117,11 +122,12 @@ export async function updatePendingMember(params: UpdatePendingMemberParams): Pr
   }
 }
 
-export type DeletePendingMemberParams = { memberId: string };
+export type DeletePendingMemberParams = { departmentId: string; memberId: string };
 
 // 출석 기록이 없는 로그인 전 교사만 삭제할 수 있다(기록이 있으면 비활성화).
 export async function removePendingMember(params: DeletePendingMemberParams): Promise<SaveResult> {
-  const admin = await requireAdmin();
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
   if (!isUuid(params.memberId)) return { ok: false, error: '잘못된 요청입니다.' };
 
   try {
@@ -133,11 +139,12 @@ export async function removePendingMember(params: DeletePendingMemberParams): Pr
   }
 }
 
-export type AssignUnassignedUserParams = { userId: string; role: TeacherRole };
+export type AssignUnassignedUserParams = { departmentId: string; userId: string; role: TeacherRole };
 
 // 배정 대기 목록에서 고른 사용자를 현재 부서에 추가한다(이메일이 아니라 사용자 id로).
 export async function assignMember(params: AssignUnassignedUserParams): Promise<SaveResult> {
-  const admin = await requireAdmin();
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
   if (!isUuid(params.userId)) return { ok: false, error: '잘못된 요청입니다.' };
   if (!isTeacherRole(params.role)) return { ok: false, error: '역할을 선택해 주세요.' };
 
@@ -150,11 +157,12 @@ export async function assignMember(params: AssignUnassignedUserParams): Promise<
   }
 }
 
-export type LinkPendingMemberParams = { memberId: string; userId: string };
+export type LinkPendingMemberParams = { departmentId: string; memberId: string; userId: string };
 
 // 이메일 없이 등록했거나 다른 이메일로 로그인한 경우: 배정 대기 사용자를 로그인 전 교사 소속에 연결한다.
 export async function linkMember(params: LinkPendingMemberParams): Promise<SaveResult> {
-  const admin = await requireAdmin();
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
   if (!isUuid(params.memberId) || !isUuid(params.userId)) return { ok: false, error: '잘못된 요청입니다.' };
 
   try {
@@ -166,10 +174,11 @@ export async function linkMember(params: LinkPendingMemberParams): Promise<SaveR
   }
 }
 
-export type SetTeachersCanViewAllParams = { value: boolean };
+export type SetTeachersCanViewAllParams = { departmentId: string; value: boolean };
 
 export async function setTeachersCanViewAll(params: SetTeachersCanViewAllParams): Promise<SaveResult> {
-  const admin = await requireAdmin();
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
   if (typeof params.value !== 'boolean') return { ok: false, error: '잘못된 요청입니다.' };
 
   try {
@@ -181,12 +190,13 @@ export async function setTeachersCanViewAll(params: SetTeachersCanViewAllParams)
   }
 }
 
-export type SetShowLateButtonParams = { value: boolean };
+export type SetShowLateButtonParams = { departmentId: string; value: boolean };
 
 // 표시 전용 설정이다 — 출석 저장(saveAttendanceStatus)은 이 값과 무관하게 `지각`을 막지 않는다.
 // 출석 입력·학생 상세 화면이 새 값을 읽도록 그 화면들도 함께 무효화한다.
 export async function setShowLateButton(params: SetShowLateButtonParams): Promise<SaveResult> {
-  const admin = await requireAdmin();
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
   if (typeof params.value !== 'boolean') return { ok: false, error: '잘못된 요청입니다.' };
 
   try {
@@ -197,5 +207,25 @@ export async function setShowLateButton(params: SetShowLateButtonParams): Promis
     return { ok: true };
   } catch (e) {
     return toFailure('지각 버튼 설정 실패', e, '설정을 저장하지 못했습니다. 다시 시도해 주세요.');
+  }
+}
+
+export type SetAgeDisplayParams = { departmentId: string; value: AgeDisplay };
+
+// 학생 옆 표시(학년/나이/개월 수). 출석·학생 상세·통계가 새 값으로 계산하도록 그 화면들도 무효화한다.
+export async function setAgeDisplay(params: SetAgeDisplayParams): Promise<SaveResult> {
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
+  if (!isAgeDisplay(params.value)) return { ok: false, error: '잘못된 요청입니다.' };
+
+  try {
+    await updateDepartmentSettings(admin.department.id, { ageDisplay: params.value }, admin.id);
+    revalidatePath(SETTINGS_PATH);
+    revalidatePath('/');
+    revalidatePath('/statistics');
+    revalidatePath('/students/[id]', 'page');
+    return { ok: true };
+  } catch (e) {
+    return toFailure('학년·나이 표시 설정 실패', e, '설정을 저장하지 못했습니다. 다시 시도해 주세요.');
   }
 }

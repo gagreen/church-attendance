@@ -16,7 +16,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(104);
+select plan(116);
 
 -- 픽스처(postgres 권한): 학생 25명 전원의 출석 1건씩, 청소년부 1반·초등부 사랑반 주간 총평 1건씩
 insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
@@ -202,6 +202,9 @@ select lives_ok(
 select is(
   (select add_department_member('66666666-6666-6666-6666-666666666602', '이교사', 'teacher2@example.com', 'teacher')),
   'linked', '이메일 추가: 이미 로그인한 사용자는 바로 연결');
+select throws_like(
+  $$ select add_department_member('66666666-6666-6666-6666-666666666602', '이교사', 'TEACHER2@example.com', 'teacher') $$,
+  '%already_member%', '이메일 추가: 이미 이 부서 소속이면 already_member로 안내');
 select is(
   (select add_department_member('66666666-6666-6666-6666-666666666602', '새교사', ' New@Example.com ', 'teacher')),
   'pending', '이메일 추가: 로그인한 적 없는 이메일은 사전 등록(소문자로 저장)');
@@ -399,6 +402,76 @@ select ok(
 update departments set is_active = true where name = '초등부';
 reset role;
 select is((select is_active from departments where name = '초등부'), true, '교회 관리자: 비활성 부서 재활성화 가능');
+
+-- ===== 부서 간 학생 이동 =====
+-- 출발(using)·도착(with check) 반 모두 그 부서 관리자여야 한다. 과거 출석은 당시 반에 남고 메모는 학생을 따라간다.
+select set_config('test.moving_student',
+  (select id::text from students where class_id = '22222222-2222-2222-2222-222222222207' order by name limit 1), true);
+insert into student_notes (student_id, note, created_by)
+values (current_setting('test.moving_student')::uuid, '이동 전 메모', '11111111-1111-1111-1111-111111111106');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select throws_ok(
+  format($$ update students set class_id = '22222222-2222-2222-2222-222222222201' where id = %L $$,
+         current_setting('test.moving_student')),
+  '42501', null, '학생 이동: 출발 부서 관리자만이면 다른 부서 반으로 이동 불가');
+
+-- 양쪽 부서 교사(김교사)는 학생 쓰기 권한이 없어 using에서 걸러진다(0행 수정).
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+update students set class_id = '22222222-2222-2222-2222-222222222201' where id = current_setting('test.moving_student')::uuid;
+reset role;
+select is(
+  (select class_id::text from students where id = current_setting('test.moving_student')::uuid),
+  '22222222-2222-2222-2222-222222222207', '학생 이동: 양쪽 부서 교사는 이동 불가');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select lives_ok(
+  format($$ update students set class_id = '22222222-2222-2222-2222-222222222201' where id = %L $$,
+         current_setting('test.moving_student')),
+  '학생 이동: 양쪽 부서 관리자(교회 관리자)는 이동 가능');
+
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
+select is(
+  (select count(*) from student_notes where student_id = current_setting('test.moving_student')::uuid), 1::bigint,
+  '학생 이동: 메모는 학생을 따라 도착 부서(청소년부 목사님)에서 보임');
+select is(
+  (select count(*) from attendance where student_id = current_setting('test.moving_student')::uuid), 0::bigint,
+  '학생 이동: 이전 출석은 당시 반(초등부)에 남아 도착 부서에서 안 보임');
+
+-- 도착 부서 전담 교사(박교사 — 이교사는 앞에서 초등부에 겸임 추가됨, 박교사는 앞에서 차단돼 다시 켠다)는 이전 부서 기록을
+-- 못 보지만, 같은 날짜에 이전 부서 기록이 있다는 사실(학생 id)만 알 수 있다.
+reset role;
+update teachers set is_active = true where id = '11111111-1111-1111-1111-111111111104';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111104","role":"authenticated"}', true);
+select is(
+  (select count(*) from attendance
+   where student_id = current_setting('test.moving_student')::uuid and date = '2026-12-13'), 0::bigint,
+  '이동 학생: 도착 부서 전담 교사는 이전 부서 출석을 못 봄');
+select results_eq(
+  format($$ select * from students_recorded_elsewhere('2026-12-13', array[%L::uuid, %L::uuid]) $$,
+         current_setting('test.moving_student'),
+         (select id::text from students where class_id = '22222222-2222-2222-2222-222222222202' order by name limit 1)),
+  format($$ values (%L::uuid) $$, current_setting('test.moving_student')),
+  '이전 부서 기록 판정: 도착 부서 교사에게 이동 학생 id만(같은 부서 학생 제외)');
+select is_empty(
+  $$ select * from students_recorded_elsewhere('2026-12-20', (select array_agg(id) from students)) $$,
+  '이전 부서 기록 판정: 그 날짜에 기록이 없으면 빈 결과');
+
+-- 접근할 수 없는 학생(현재 반이 다른 부서)은 판정 대상에서 빠진다.
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select is_empty(
+  format($$ select * from students_recorded_elsewhere('2026-12-13', array[%L::uuid]) $$, current_setting('test.moving_student')),
+  '이전 부서 기록 판정: 현재 반에 접근할 수 없는 학생은 제외(초등부 관리자)');
+reset role;
+select is(
+  (select class_id::text from attendance where student_id = current_setting('test.moving_student')::uuid),
+  '22222222-2222-2222-2222-222222222207', '학생 이동: 이전 출석의 class_id 유지');
+select ok(
+  not has_function_privilege('anon', 'students_recorded_elsewhere(date, uuid[])', 'execute'),
+  '이전 부서 기록 판정: anon 실행 불가');
 
 -- ===== DB 제약·트리거 =====
 select throws_ok(

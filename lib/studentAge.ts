@@ -4,6 +4,13 @@
 
 export type AgeDisplay = 'grade' | 'age' | 'months';
 
+// 부서 설정 선택지·표의 열 이름에 쓰는 표시 방식 이름.
+export const AGE_DISPLAY_LABELS: Record<AgeDisplay, string> = { grade: '학년', age: '나이', months: '개월 수' };
+
+export function isAgeDisplay(value: unknown): value is AgeDisplay {
+  return typeof value === 'string' && Object.hasOwn(AGE_DISPLAY_LABELS, value);
+}
+
 export type StudentAgeInput = {
   birthDate: string | null; // YYYY-MM-DD
   gradeOffset: number; // +1 = 또래보다 한 학년 위(빠른 년생), -1 = 한 학년 아래(유급·유예)

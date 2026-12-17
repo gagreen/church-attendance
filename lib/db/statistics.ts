@@ -17,6 +17,7 @@ export type ClassStatRow = {
 export type StudentStatRow = {
   studentId: string;
   studentName: string;
+  gradeLabel: string | null; // 그 달 1일 기준 학년/나이/개월 수(부서 표시 설정). null = 미지정
   recordedCount: number;
   presentRate: number | null;
   counts: StatusCounts;
@@ -55,21 +56,25 @@ export async function listStudentStats(classId: string, month: string, departmen
   });
   if (error) throw new Error(`student_month_stats 조회 실패: ${error.message}`);
 
-  const rows = (data ?? []).map((r) => ({
-    ageRank: studentAge(
+  const rows = (data ?? []).map((r) => {
+    const age = studentAge(
       { birthDate: r.birth_date, gradeOffset: r.grade_offset, legacyGrade: r.grade },
       department.ageDisplay,
       `${month}-01`
-    ).rank,
-    name: r.student_name,
-    row: {
-      studentId: r.student_id,
-      studentName: r.student_name,
-      recordedCount: r.recorded_count,
-      presentRate: r.present_rate as number | null,
-      counts: { 출석: r.present_count, 지각: r.late_count, 결석: r.absent_count, 공예배: r.worship_count },
-    } satisfies StudentStatRow,
-  }));
+    );
+    return {
+      ageRank: age.rank,
+      name: r.student_name,
+      row: {
+        studentId: r.student_id,
+        studentName: r.student_name,
+        gradeLabel: age.label,
+        recordedCount: r.recorded_count,
+        presentRate: r.present_rate as number | null,
+        counts: { 출석: r.present_count, 지각: r.late_count, 결석: r.absent_count, 공예배: r.worship_count },
+      } satisfies StudentStatRow,
+    };
+  });
   return sortStudents(rows).map((r) => r.row);
 }
 

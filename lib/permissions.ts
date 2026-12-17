@@ -1,4 +1,5 @@
-import type { Teacher, TeacherRole } from '@/lib/auth';
+import type { Department, Teacher, TeacherRole } from '@/lib/auth';
+import { listStudentsRecordedElsewhere } from '@/lib/db/attendance';
 import { listAssignedClassIds, listClassDepartments } from '@/lib/db/classes';
 import { UserFacingError } from '@/lib/db/errors';
 import { listStudentDepartments } from '@/lib/db/students';
@@ -14,6 +15,22 @@ const FORBIDDEN_MESSAGE = '권한이 없는 대상입니다.';
 export function roleInDepartment(teacher: Teacher, departmentId: string): TeacherRole | null {
   if (teacher.isChurchAdmin) return 'admin';
   return teacher.memberships.find((m) => m.department.id === departmentId)?.role ?? null;
+}
+
+// 반 id로 들어온 조회(엑셀 URL 등)는 현재 부서가 아니라 그 반의 부서 기준으로 본다. 'all'은 현재 부서.
+// 이용할 수 없는 부서의 반이면(조회되지 않는 반 포함) 거부한다.
+export async function resolveClassDepartment(teacher: Teacher, classId: string | 'all'): Promise<Department> {
+  if (classId === 'all') return teacher.department;
+  const departmentId = (await listClassDepartments([classId])).get(classId);
+  const department = teacher.memberships.find((m) => m.department.id === departmentId)?.department;
+  if (!department) throw new UserFacingError(FORBIDDEN_MESSAGE);
+  return department;
+}
+
+// 학생 상세는 그 학생의 부서 기준(표시 설정·지각 버튼). 조회되지 않거나 이용할 수 없는 부서면 null.
+export async function resolveStudentDepartment(teacher: Teacher, studentId: string): Promise<Department | null> {
+  const departmentId = (await listStudentDepartments([studentId])).get(studentId)?.departmentId;
+  return teacher.memberships.find((m) => m.department.id === departmentId)?.department ?? null;
 }
 
 function assertRole(teacher: Teacher, departmentId: string | null | undefined, allowed: readonly TeacherRole[]): void {
@@ -39,10 +56,22 @@ export async function withCurrentClasses<T extends { studentId: string; classId:
   return entries.map((e) => ({ ...e, classId: classOf.get(e.studentId)! }));
 }
 
-// 교사 출석 대상은 현재 부서의 출석 대상 명단에 있어야 한다.
+// 출석 입력 화면의 저장은 학생의 현재 부서 기록만 다룬다. 다른 부서에서 옮겨 온 학생에게 같은 날짜의 이전 부서
+// 기록이 있으면 (date, student_id) 유일 제약 때문에 저장이 그 기록을 덮어쓰게 되므로, 그 학생만 빼고 나머지를 저장한다.
+export async function splitRecordedElsewhere<T extends { studentId: string }>(
+  date: string,
+  entries: T[]
+): Promise<{ kept: T[]; skippedIds: Set<string> }> {
+  const elsewhere = await listStudentsRecordedElsewhere(date, [...new Set(entries.map((e) => e.studentId))]);
+  return { kept: entries.filter((e) => !elsewhere.has(e.studentId)), skippedIds: elsewhere };
+}
+
+// 교사 출석 대상은 이용 가능한 부서 중 한 곳의 출석 대상 명단에 있어야 한다. 현재 부서로 한정하지 않는 이유:
+// 부서를 바꾸며 새로고침하는 순간 이전 부서의 미저장 입력이 beacon으로 저장되기 때문.
 export async function assertTeacherAttendanceTargets(teacher: Teacher, memberIds: string[]): Promise<void> {
   if (memberIds.length === 0) return;
-  const targets = new Set((await listAttendanceTeachers(teacher.department.id)).map((t) => t.memberId));
+  const lists = await Promise.all(teacher.memberships.map((m) => listAttendanceTeachers(m.department.id)));
+  const targets = new Set(lists.flat().map((t) => t.memberId));
   if (memberIds.some((id) => !targets.has(id))) throw new UserFacingError(FORBIDDEN_MESSAGE);
 }
 
@@ -70,7 +99,7 @@ export async function assertCanReply(teacher: Teacher, reviewId: string): Promis
   assertRole(teacher, await findReviewDepartment(reviewId), ['pastor']);
 }
 
-// 관리 액션의 대상 반은 현재 부서 반이어야 한다(겸임 관리자가 다른 부서 반을 섞지 않게).
+// 관리 액션의 대상 반은 teacher.department(관리 화면이 보여 준 부서, requireDepartmentAdmin) 반이어야 한다.
 export async function assertClassesInCurrentDepartment(teacher: Teacher, classIds: string[]): Promise<void> {
   if (classIds.length === 0) return;
   const departments = await listClassDepartments(classIds);
@@ -79,8 +108,15 @@ export async function assertClassesInCurrentDepartment(teacher: Teacher, classId
   }
 }
 
-// 관리 액션의 대상 학생은 현재 부서 학생이어야 한다.
+// 관리 액션의 대상 학생은 teacher.department(관리 화면이 보여 준 부서) 학생이어야 한다.
 export async function assertStudentInCurrentDepartment(teacher: Teacher, studentId: string): Promise<void> {
   const students = await listStudentDepartments([studentId]);
   if (students.get(studentId)?.departmentId !== teacher.department.id) throw new UserFacingError(FORBIDDEN_MESSAGE);
+}
+
+// 학생을 옮길 반은 호출자가 관리자인 부서의 반이어야 한다. 출발 부서(현재 부서) 관리자 확인과 합쳐
+// 부서 간 이동은 양쪽 부서 관리자만 할 수 있다(RLS students_update의 using·with check와 같은 조건).
+export async function assertClassesAdministrable(teacher: Teacher, classIds: string[]): Promise<void> {
+  const departments = await listClassDepartments(classIds);
+  for (const id of classIds) assertRole(teacher, departments.get(id), ['admin']);
 }

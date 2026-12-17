@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { SaveResult } from '@/lib/actionResult';
 
 export const ROLE_LABELS = { admin: '관리자', teacher: '교사', pastor: '목사님' } as const;
@@ -11,6 +11,12 @@ export const primaryButtonClass =
   'rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300';
 export const secondaryButtonClass =
   'rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800';
+
+// 이 화면이 렌더한 부서. 쓰기 액션은 쿠키의 현재 부서 대신 이 값을 보낸다(다른 탭에서 부서를 바꿔도 이 화면의 부서에 반영).
+export const DepartmentIdContext = createContext('');
+export function useDepartmentId(): string {
+  return useContext(DepartmentIdContext);
+}
 
 // 토스트: 기존 화면들(AttendanceScreen 등)과 같은 모양·3초 표시.
 export function useToast() {

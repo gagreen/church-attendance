@@ -6,7 +6,7 @@ import { ClassesTab } from './ClassesTab';
 import { GlobalSettings } from './GlobalSettings';
 import { StudentsTab } from './StudentsTab';
 import { TeachersTab } from './TeachersTab';
-import { useToast } from './ui';
+import { DepartmentIdContext, useToast } from './ui';
 
 const TABS = [
   { key: 'teachers', label: '교사' },
@@ -23,56 +23,63 @@ export function SettingsScreen({ data }: { data: MasterManagementData }) {
   const toast = useToast();
 
   return (
-    <div className="flex flex-1 flex-col">
-      <div className="sticky top-0 z-10 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-        <p className="mx-auto w-full max-w-3xl px-4 pt-2 text-xs text-zinc-500">{data.departmentName} 관리</p>
-        <div role="tablist" aria-label="마스터 관리" className="mx-auto flex w-full max-w-3xl gap-1 px-4 py-2">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              id={`tab-${t.key}`}
-              aria-selected={tab === t.key}
-              aria-controls={`panel-${t.key}`}
-              onClick={() => setTab(t.key)}
-              className={`h-11 flex-1 rounded-lg text-sm font-semibold transition sm:flex-none sm:px-8 ${
-                tab === t.key
-                  ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                  : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+    <DepartmentIdContext.Provider value={data.departmentId}>
+      <div className="flex flex-1 flex-col">
+        <div className="sticky top-0 z-10 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+          <p className="mx-auto w-full max-w-3xl px-4 pt-2 text-xs text-zinc-500">{data.departmentName} 관리</p>
+          <div role="tablist" aria-label="마스터 관리" className="mx-auto flex w-full max-w-3xl gap-1 px-4 py-2">
+            {TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                id={`tab-${t.key}`}
+                aria-selected={tab === t.key}
+                aria-controls={`panel-${t.key}`}
+                onClick={() => setTab(t.key)}
+                className={`h-11 flex-1 rounded-lg text-sm font-semibold transition sm:flex-none sm:px-8 ${
+                  tab === t.key
+                    ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                    : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
 
-      <div
-        role="tabpanel"
-        id={`panel-${tab}`}
-        aria-labelledby={`tab-${tab}`}
-        className="mx-auto w-full max-w-3xl flex-1 px-4 py-3 pb-16"
-      >
-        {tab === 'teachers' && (
-          <>
-            <TeachersTab
-              members={data.members}
-              unassigned={data.unassigned}
+        <div
+          role="tabpanel"
+          id={`panel-${tab}`}
+          aria-labelledby={`tab-${tab}`}
+          className="mx-auto w-full max-w-3xl flex-1 px-4 py-3 pb-16"
+        >
+          {tab === 'teachers' && (
+            <>
+              <TeachersTab
+                members={data.members}
+                unassigned={data.unassigned}
+                classes={data.classes}
+                currentTeacherId={data.currentTeacherId}
+                showToast={toast.show}
+              />
+              <GlobalSettings settings={data.settings} showToast={toast.show} />
+            </>
+          )}
+          {tab === 'students' && (
+            <StudentsTab
+              students={data.students}
               classes={data.classes}
-              currentTeacherId={data.currentTeacherId}
+              otherDepartmentClasses={data.otherDepartmentClasses}
               showToast={toast.show}
             />
-            <GlobalSettings settings={data.settings} showToast={toast.show} />
-          </>
-        )}
-        {tab === 'students' && (
-          <StudentsTab students={data.students} classes={data.classes} showToast={toast.show} />
-        )}
-        {tab === 'classes' && <ClassesTab classes={data.classes} showToast={toast.show} />}
-      </div>
+          )}
+          {tab === 'classes' && <ClassesTab classes={data.classes} showToast={toast.show} />}
+        </div>
 
-      {toast.node}
-    </div>
+        {toast.node}
+      </div>
+    </DepartmentIdContext.Provider>
   );
 }

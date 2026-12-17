@@ -624,6 +624,10 @@ export type Database = {
           worship_count: number
         }[]
       }
+      students_recorded_elsewhere: {
+        Args: { p_date: string; p_student_ids: string[] }
+        Returns: string[]
+      }
     }
     Enums: {
       [_ in never]: never

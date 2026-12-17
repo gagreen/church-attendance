@@ -78,7 +78,7 @@ type ClassStatisticsResult = {
 
 ## 엑셀 내보내기
 
-현재 선택된 반(또는 전체)·월 기준으로 `ClassStatisticsResult`를 그대로 `.xlsx`로 변환한다. Route Handler(`GET /statistics/export?classId=&month=`, [app/statistics/export/route.ts](../../app/statistics/export/route.ts))에서 `lib/xlsx.ts`의 공통 헬퍼로만 생성하며, 화면과 같은 조회 함수(`getClassStatisticsResult`)를 써서 숫자가 어긋나지 않게 한다. 시트는 "반별 요약"과(특정 반 선택 시) "학생별 {반}" 두 개다.
+현재 선택된 반(또는 전체)·월 기준으로 `ClassStatisticsResult`를 그대로 `.xlsx`로 변환한다. Route Handler(`GET /statistics/export?classId=&month=`, [app/statistics/export/route.ts](../../app/statistics/export/route.ts))에서 `lib/xlsx.ts`의 공통 헬퍼로만 생성하며, 화면과 같은 조회 함수(`getClassStatisticsResult`)를 써서 숫자가 어긋나지 않게 한다. 시트는 "반별 요약"과(특정 반 선택 시) "학생별 {반}" 두 개다. 학생별 시트와 화면의 학생 행에는 그 달 1일 기준 학년/나이/개월 수(부서 `age_display`, 열 이름도 같은 값)를 함께 보인다. 반 id로 들어온 요청은 현재 부서가 아니라 그 반의 부서 기준으로 만들고, 이용할 수 없는 부서의 반이면 403이다.
 
 ## 이 화면에서 다루지 않는 것 (범위 밖)
 

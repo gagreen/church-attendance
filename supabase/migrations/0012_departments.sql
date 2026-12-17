@@ -620,6 +620,21 @@ language sql stable security definer set search_path = public as $$
   group by m.id, t.name, m.name, m.teacher_id
 $$;
 
+-- 같은 날짜에 학생의 현재 반과 다른 부서의 반으로 기록된 출석이 있는 학생 id(다른 부서에서 옮겨 온 학생의 이전 부서 기록).
+-- (date, student_id)가 유일해서 현재 부서에서 저장하면 그 기록을 덮어쓰게 되므로 출석 입력이 이 학생들을 읽기 전용으로 둔다.
+-- 이전 부서 기록은 호출자가 못 볼 수 있어 security definer로 판정하되, 대상은 호출자가 현재 반의 출석을 쓸 수 있는
+-- 학생(can_view_class — 출석 쓰기 정책과 같은 기준)으로 한정하고 이전 부서·상태·코멘트는 돌려주지 않는다.
+create function students_recorded_elsewhere(p_date date, p_student_ids uuid[])
+returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select s.id
+  from students s
+  join attendance a on a.student_id = s.id and a.date = p_date
+  where s.id = any(p_student_ids)
+    and can_view_class(s.class_id)
+    and private.class_dept(a.class_id) is distinct from private.class_dept(s.class_id)
+$$;
+
 -- 13) 통계 함수(0006·0011과 같은 정의에 부서 인자 추가, 목사님 조건은 can_view_class로)
 create function class_month_stats(p_month date, p_department_id uuid)
 returns table (
@@ -831,6 +846,7 @@ begin
     'can_access_class(uuid)', 'can_view_class(uuid)', 'private.is_attendance_member(uuid)',
     'register_self()', 'list_unassigned_users()', 'add_department_member(uuid, text, text, text)',
     'link_pending_member(uuid, uuid)', 'assign_unassigned_user(uuid, uuid, text)', 'list_teacher_names(uuid[])', 'list_attendance_teachers(uuid)',
+    'students_recorded_elsewhere(date, uuid[])',
     'class_month_stats(date, uuid)', 'student_month_stats(uuid, date, uuid)',
     'attendance_trend(date, date, text, uuid)'
   ] loop

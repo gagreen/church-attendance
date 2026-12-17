@@ -1,20 +1,22 @@
 import { cache } from 'react';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import {
   findAccountById,
-  findFirstDepartment,
+  listActiveDepartments,
   listMyMemberships,
   registerSelf,
   type Department,
   type Membership,
   type TeacherRole,
 } from '@/lib/db/teachers';
+import { DEPARTMENT_COOKIE, pickCurrentDepartment } from '@/lib/departmentSelection';
 
 export type { Department, Membership, TeacherRole };
 
 // 현재 요청의 사용자와 현재 부서. role은 현재 부서에서의 역할(교회 관리자는 모든 부서에서 admin).
+// memberships: 이용 가능한 부서와 역할(헤더 부서 선택 목록). 교회 관리자는 모든 활성 부서에 admin.
 export type Teacher = {
   id: string;
   email: string;
@@ -35,7 +37,7 @@ export type Access =
 
 // 현재 요청의 접근 상태. Supabase Auth는 Google 계정이면 누구나 로그인에 성공시키므로, 실제 허용 여부는
 // 부서 소속으로 판단한다. 요청당 한 번만 계산한다(cache).
-// 현재 부서는 활성 소속 중 첫 부서다. 소속이 없는 교회 관리자는 첫 부서에 관리자로 들어간다.
+// 현재 부서는 쿠키로 고른 부서가 이용 가능한 부서면 그 부서, 아니면 목록의 첫 부서다.
 export const getAccess = cache(async (): Promise<Access> => {
   const supabase = await createClient();
   // getSession()은 쿠키를 검증 없이 신뢰하므로 서버에서는 getUser()로 토큰을 확인한다.
@@ -48,9 +50,11 @@ export const getAccess = cache(async (): Promise<Access> => {
   if (!account) return { status: 'pending', email: user.email };
   if (!account.isActive) return { status: 'blocked', email: account.email };
 
-  const memberships = await listMyMemberships(account.id);
-  const department = memberships[0]?.department ?? (account.isChurchAdmin ? await findFirstDepartment() : null);
-  if (!department) return { status: 'pending', email: account.email };
+  const memberships: Membership[] = account.isChurchAdmin
+    ? (await listActiveDepartments()).map((department) => ({ department, role: 'admin' }))
+    : await listMyMemberships(account.id);
+  const current = pickCurrentDepartment(memberships, (await cookies()).get(DEPARTMENT_COOKIE)?.value);
+  if (!current) return { status: 'pending', email: account.email };
 
   return {
     status: 'ok',
@@ -59,8 +63,8 @@ export const getAccess = cache(async (): Promise<Access> => {
       email: account.email,
       name: account.name,
       isChurchAdmin: account.isChurchAdmin,
-      department,
-      role: account.isChurchAdmin ? 'admin' : memberships[0].role,
+      department: current.department,
+      role: current.role,
       memberships,
     },
   };
@@ -81,6 +85,18 @@ export async function requireAdmin(): Promise<Teacher> {
   if (teacher.role !== 'admin') redirect('/');
   return teacher;
 }
+
+// 부서 단위 쓰기 액션 전용. 쿠키의 현재 부서가 아니라 화면을 렌더할 때 쓴 부서(departmentId)를 대상으로 하고,
+// 그 부서의 관리자인지 확인한다. 다른 탭에서 부서를 바꿔도 이전 탭의 요청은 그 탭이 보여 준 부서에만 반영된다.
+// 반환값의 department·role은 그 부서 기준이다. 권한이 없으면 null.
+export async function requireDepartmentAdmin(departmentId: unknown): Promise<Teacher | null> {
+  const teacher = await requireTeacher();
+  const membership = teacher.memberships.find((m) => m.department.id === departmentId);
+  if (membership?.role !== 'admin') return null;
+  return { ...teacher, department: membership.department, role: 'admin' };
+}
+
+export const DEPARTMENT_ADMIN_ERROR = { ok: false, error: '이 부서의 관리 권한이 없습니다. 새로고침해 주세요.' } as const;
 
 // OAuth 콜백 URL의 기준이 되는 현재 사이트 origin. 로컬·Vercel(프로덕션/프리뷰)에서 코드 변경 없이 동작하도록
 // 요청 헤더에서 구한다. 이 값은 Supabase Auth의 Redirect URLs 허용 목록에 등록되어 있어야 한다.

@@ -33,6 +33,19 @@ export async function listAttendanceForDate(
   }));
 }
 
+// 같은 날짜에 이전 부서(현재 반과 다른 부서의 반)로 기록된 출석이 있는 학생 id. 이전 부서 기록은 호출자가 못 볼 수
+// 있어 DB 함수(security definer)로 판정하고, 이전 부서·상태·코멘트는 받지 않는다.
+export async function listStudentsRecordedElsewhere(date: string, studentIds: string[]): Promise<Set<string>> {
+  if (studentIds.length === 0) return new Set();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('students_recorded_elsewhere', {
+    p_date: date,
+    p_student_ids: studentIds,
+  });
+  if (error) throw new Error(`students_recorded_elsewhere 조회 실패: ${error.message}`);
+  return new Set(data ?? []);
+}
+
 type UpsertAttendanceParams = {
   date: string;
   classId: string;

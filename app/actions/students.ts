@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { requireAdmin, requireTeacher } from '@/lib/auth';
+import { DEPARTMENT_ADMIN_ERROR, requireDepartmentAdmin, requireTeacher } from '@/lib/auth';
 import { toFailure } from '@/lib/actionResult';
 import { todayInKST } from '@/lib/date';
 import {
@@ -14,9 +14,11 @@ import {
   updateStudentRow,
 } from '@/lib/db/students';
 import {
+  assertClassesAdministrable,
   assertClassesInCurrentDepartment,
   assertStudentInCurrentDepartment,
   assertStudentsWritable,
+  resolveStudentDepartment,
 } from '@/lib/permissions';
 import { isGradeOffset, isUuid, isValidEnrolledDate, normalizeName, parseBirthDate } from '@/lib/masterValidation';
 import {
@@ -49,7 +51,7 @@ export type StudentDetailResult = {
   notes: StudentDetailNote[];
   attendanceHistory: AttendanceHistoryRow[];
   summary: AttendanceSummary;
-  showLateButton: boolean; // 현재 부서 show_late_button — 상태 버튼의 `지각` 표시 여부
+  showLateButton: boolean; // 학생 부서의 show_late_button — 상태 버튼의 `지각` 표시 여부
 };
 
 export type GetStudentDetailParams = { studentId: string; year?: number };
@@ -59,7 +61,10 @@ export type GetStudentDetailParams = { studentId: string; year?: number };
 export async function getStudentDetail(params: GetStudentDetailParams): Promise<StudentDetailResult | null> {
   const teacher = await requireTeacher();
 
-  const profile = await getStudentProfile(params.studentId, teacher.department, todayInKST());
+  // 현재 부서와 다른 부서 학생이어도(겸임) 이용 가능한 부서면 그 부서 설정으로 보여준다.
+  const department = await resolveStudentDepartment(teacher, params.studentId);
+  if (!department) return null;
+  const profile = await getStudentProfile(params.studentId, department, todayInKST());
   if (!profile) return null;
 
   const [notes, recordedYears] = await Promise.all([
@@ -86,7 +91,7 @@ export async function getStudentDetail(params: GetStudentDetailParams): Promise<
     notes,
     attendanceHistory,
     summary,
-    showLateButton: teacher.department.showLateButton,
+    showLateButton: department.showLateButton,
   };
 }
 
@@ -133,6 +138,7 @@ const BIRTH_DATE_ERROR = '생년월일이 올바르지 않습니다. (오늘 이
 const GRADE_OFFSET_ERROR = '학년 보정 값이 올바르지 않습니다.';
 
 export type CreateStudentParams = {
+  departmentId: string; // 화면을 렌더할 때의 부서(쿠키의 현재 부서와 다를 수 있다)
   name: string;
   classId: string;
   birthDate: string | null; // null = 미입력
@@ -141,7 +147,8 @@ export type CreateStudentParams = {
 };
 
 export async function createStudent(params: CreateStudentParams): Promise<SaveResult> {
-  const admin = await requireAdmin();
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
 
   const name = normalizeName(params.name);
   if (!name) return { ok: false, error: '학생 이름을 입력해 주세요. (50자 이내)' };
@@ -169,6 +176,7 @@ export async function createStudent(params: CreateStudentParams): Promise<SaveRe
 }
 
 export type UpdateStudentParams = {
+  departmentId: string; // 화면을 렌더할 때의 부서(쿠키의 현재 부서와 다를 수 있다)
   studentId: string;
   name?: string;
   classId?: string;
@@ -178,7 +186,8 @@ export type UpdateStudentParams = {
 };
 
 export async function updateStudent(params: UpdateStudentParams): Promise<SaveResult> {
-  const admin = await requireAdmin();
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
 
   if (!isUuid(params.studentId)) return { ok: false, error: '잘못된 요청입니다.' };
   if (params.classId !== undefined && !isUuid(params.classId)) return { ok: false, error: '반 값이 올바르지 않습니다.' };
@@ -204,7 +213,8 @@ export async function updateStudent(params: UpdateStudentParams): Promise<SaveRe
 
   try {
     await assertStudentInCurrentDepartment(admin, params.studentId);
-    if (params.classId !== undefined) await assertClassesInCurrentDepartment(admin, [params.classId]);
+    // 다른 부서 반으로 옮기려면 도착 부서의 관리자이기도 해야 한다.
+    if (params.classId !== undefined) await assertClassesAdministrable(admin, [params.classId]);
     await updateStudentRow({
       studentId: params.studentId,
       name,

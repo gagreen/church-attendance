@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Teacher } from '@/lib/auth';
+import { DepartmentPicker } from '@/components/DepartmentPicker';
 import { SignOutButton } from '@/components/SignOutButton';
 
 const ROLE_LABELS = { admin: '관리자', teacher: '교사', pastor: '목사님' } as const;
@@ -23,9 +24,14 @@ export function AppHeader({ teacher, current, wide = false }: { teacher: Teacher
           <p className="text-sm font-semibold">교회 출석 관리</p>
           <p className="text-xs text-zinc-500">
             {teacher.name} · {ROLE_LABELS[teacher.role]}
-            {/* 겸임일 때만 현재 부서를 보여준다(부서가 하나면 지금 화면과 같게) */}
-            {teacher.memberships.length > 1 && <> · {teacher.department.name}</>}
           </p>
+          {/* 이용 가능한 부서가 둘 이상일 때만 부서 선택을 보여준다(부서가 하나면 지금 화면과 같게) */}
+          {teacher.memberships.length > 1 && (
+            <DepartmentPicker
+              departments={teacher.memberships.map((m) => m.department)}
+              currentId={teacher.department.id}
+            />
+          )}
         </div>
         <div className="flex items-center gap-2">
           <nav aria-label="주요 화면" className="flex items-center gap-1">

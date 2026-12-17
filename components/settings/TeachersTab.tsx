@@ -22,6 +22,7 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
   useAction,
+  useDepartmentId,
 } from './ui';
 
 const ROLES: TeacherRole[] = ['teacher', 'admin', 'pastor'];
@@ -53,6 +54,7 @@ export function TeachersTab({
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
+  const departmentId = useDepartmentId();
   const [registering, setRegistering] = useState(false);
   const [editing, setEditing] = useState<MemberAdminRow | null>(null);
   const [assigning, setAssigning] = useState<{ user: UnassignedUser; mode: 'add' | 'link' } | null>(null);
@@ -63,7 +65,7 @@ export function TeachersTab({
     if (member.teacherId === currentTeacherId && !isActive) {
       if (!window.confirm('본인 소속을 비활성화하면 이 부서에 더 이상 접근할 수 없습니다. 계속할까요?')) return;
     }
-    await run(() => updateMember({ memberId: member.memberId, isActive }));
+    await run(() => updateMember({ departmentId, memberId: member.memberId, isActive }));
   }
 
   return (
@@ -203,6 +205,7 @@ function RoleSelect({ value, onChange }: { value: TeacherRole; onChange: (role: 
 
 function RegisterSheet({ onClose, showToast }: { onClose: () => void; showToast: (message: string) => void }) {
   const { pending, run } = useAction(showToast);
+  const departmentId = useDepartmentId();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<TeacherRole>('teacher');
@@ -214,7 +217,7 @@ function RegisterSheet({ onClose, showToast }: { onClose: () => void; showToast:
     if (!canSubmit) return;
     let linked = false;
     const ok = await run(async () => {
-      const result = await addMember({ name, email, role });
+      const result = await addMember({ departmentId, name, email, role });
       if (result.ok) linked = result.linked;
       return result;
     });
@@ -252,7 +255,7 @@ function RegisterSheet({ onClose, showToast }: { onClose: () => void; showToast:
           <RoleSelect value={role} onChange={setRole} />
         </Field>
         <p className="text-xs text-zinc-500">
-          이미 로그인한 적 있는 이메일이면 바로 이 부서에 소속됩니다. 아니면 &lsquo;로그인 전&rsquo; 교사로 등록되어 바로 교사
+          이미 로그인한 적 있는 이메일이면 바로 이 부서에 소속됩니다(다른 부서 교사의 겸임 추가도 이 방법으로 합니다). 아니면 &lsquo;로그인 전&rsquo; 교사로 등록되어 바로 교사
           출석 대상이 되고, 그 이메일로 처음 로그인할 때 자동으로 연결됩니다. 로그인 전 교사는 교사 역할만 가능합니다.
         </p>
         <button type="submit" disabled={!canSubmit} className={primaryButtonClass}>
@@ -277,6 +280,7 @@ function EditMemberSheet({
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
+  const departmentId = useDepartmentId();
   const [role, setRole] = useState<TeacherRole>(member.role);
   const [classIds, setClassIds] = useState<string[]>(member.classIds);
 
@@ -292,7 +296,7 @@ function EditMemberSheet({
       if (!window.confirm('본인의 관리자 권한을 내려놓으면 이 화면에 더 이상 접근할 수 없습니다. 계속할까요?')) return;
     }
 
-    const params: UpdateMemberParams = { memberId: member.memberId };
+    const params: UpdateMemberParams = { departmentId, memberId: member.memberId };
     if (roleChanged) params.role = role;
     if (role === 'teacher' && classesChanged) params.classIds = classIds;
 
@@ -333,6 +337,7 @@ function EditPendingSheet({
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
+  const departmentId = useDepartmentId();
   const [name, setName] = useState(member.name);
   const [email, setEmail] = useState(member.email ?? '');
 
@@ -342,12 +347,12 @@ function EditPendingSheet({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
-    if (await run(() => updatePendingMember({ memberId: member.memberId, name, email }))) onClose();
+    if (await run(() => updatePendingMember({ departmentId, memberId: member.memberId, name, email }))) onClose();
   }
 
   async function remove() {
     if (!window.confirm(`${member.name} 교사를 삭제할까요?`)) return;
-    if (await run(() => removePendingMember({ memberId: member.memberId }))) onClose();
+    if (await run(() => removePendingMember({ departmentId, memberId: member.memberId }))) onClose();
   }
 
   return (
@@ -400,12 +405,13 @@ function AddUnassignedSheet({
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
+  const departmentId = useDepartmentId();
   const [role, setRole] = useState<TeacherRole>('teacher');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (pending) return;
-    if (await run(() => assignMember({ userId: user.id, role }))) onClose();
+    if (await run(() => assignMember({ departmentId, userId: user.id, role }))) onClose();
   }
 
   return (
@@ -438,12 +444,13 @@ function LinkPendingSheet({
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
+  const departmentId = useDepartmentId();
   const [memberId, setMemberId] = useState(pendingMembers[0]?.memberId ?? '');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (pending || memberId === '') return;
-    if (await run(() => linkMember({ memberId, userId: user.id }))) onClose();
+    if (await run(() => linkMember({ departmentId, memberId, userId: user.id }))) onClose();
   }
 
   return (

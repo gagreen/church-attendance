@@ -2,13 +2,14 @@
 
 import { requireTeacher } from '@/lib/auth';
 import { toFailure } from '@/lib/actionResult';
-import { withCurrentClasses } from '@/lib/permissions';
+import { splitRecordedElsewhere, withCurrentClasses } from '@/lib/permissions';
 import { thisWeekSundayInKST } from '@/lib/date';
 import { listAccessibleClasses, listAssignedClassIds, type ClassOption } from '@/lib/db/classes';
 import { listActiveStudents } from '@/lib/db/students';
 import {
   insertMissingAttendance,
   listAttendanceForDate,
+  listStudentsRecordedElsewhere,
   upsertAttendance,
   upsertAttendanceBatch,
   type AttendanceBatchEntry,
@@ -26,6 +27,9 @@ export type AttendanceViewRow = {
   gradeLabel: string | null; // 선택한 날짜 기준 학년/나이(부서 표시 설정). null = 미지정
   status: AttendanceStatus | null; // null = 미체크
   comment: string | null;
+  // 다른 부서에서 옮겨 온 학생의 같은 날짜 기록이 이전 부서에 있음. 상태·코멘트는 비우고 읽기 전용으로 둔다
+  // ((date, student_id)가 유일해서 저장하면 이전 부서 기록을 덮어쓰게 된다).
+  recordedInOtherDepartment: boolean;
 };
 
 export type AttendanceInitialContext = {
@@ -64,14 +68,16 @@ export async function getAttendanceView(params: GetAttendanceViewParams): Promis
   const students = await listActiveStudents(params.classId, teacher.department, params.date);
   if (students.length === 0) return [];
 
-  const records = await listAttendanceForDate(
-    params.date,
-    students.map((s) => s.id)
-  );
+  const studentIds = students.map((s) => s.id);
+  const [records, elsewhere] = await Promise.all([
+    listAttendanceForDate(params.date, studentIds),
+    listStudentsRecordedElsewhere(params.date, studentIds),
+  ]);
   const recordByStudent = new Map(records.map((r) => [r.studentId, r]));
 
   return students.map((s) => {
-    const record = recordByStudent.get(s.id);
+    const recordedInOtherDepartment = elsewhere.has(s.id);
+    const record = recordedInOtherDepartment ? undefined : recordByStudent.get(s.id);
     return {
       studentId: s.id,
       studentName: s.name,
@@ -80,6 +86,7 @@ export async function getAttendanceView(params: GetAttendanceViewParams): Promis
       gradeLabel: s.gradeLabel,
       status: record?.status ?? null,
       comment: record?.comment ?? null,
+      recordedInOtherDepartment,
     };
   });
 }
@@ -141,12 +148,18 @@ export async function saveAttendanceComment(params: SaveAttendanceCommentParams)
 // app/api/attendance/flush(Route Handler)로 보낸다. docs/screens/attendance-input.md 참고.
 export type SaveAttendanceBatchParams = { date: string; entries: AttendanceBatchEntry[] };
 
-export async function saveAttendanceBatch(params: SaveAttendanceBatchParams): Promise<SaveResult> {
+// skippedStudentIds: 같은 날짜에 이전 부서 기록이 있어 저장하지 않은 학생(나머지는 저장됨). 화면은 그 학생의 입력을 되돌린다.
+export type BatchSaveResult = { ok: true; skippedStudentIds: string[] } | { ok: false; error: string };
+
+export async function saveAttendanceBatch(params: SaveAttendanceBatchParams): Promise<BatchSaveResult> {
   const teacher = await requireTeacher();
   try {
-    const entries = await withCurrentClasses(teacher, params.entries);
-    await upsertAttendanceBatch({ date: params.date, entries, teacherId: teacher.id });
-    return { ok: true };
+    const { kept, skippedIds } = await splitRecordedElsewhere(
+      params.date,
+      await withCurrentClasses(teacher, params.entries)
+    );
+    await upsertAttendanceBatch({ date: params.date, entries: kept, teacherId: teacher.id });
+    return { ok: true, skippedStudentIds: [...skippedIds] };
   } catch (e) {
     return toFailure('출석 일괄 저장 실패', e, '저장에 실패했습니다. 다시 시도해 주세요.');
   }
@@ -161,16 +174,27 @@ export type CloseAttendanceParams = {
 // "출석 종료": 대기 중이던 변경분을 먼저 반영하고, 그래도 미체크로 남은 학생들을 결석으로 채운다.
 // 교사가 명시적으로 누른 동작이므로 recorded_by가 그 교사로 남고, 자동 채움은 이미 기록이 있는 학생을
 // 건드리지 않는다(ignoreDuplicates) — 명시적 변경분(entries)은 반대로 덮어쓴다(upsertAttendanceBatch).
-export async function closeAttendanceAsAbsent(params: CloseAttendanceParams): Promise<SaveResult> {
+export async function closeAttendanceAsAbsent(params: CloseAttendanceParams): Promise<BatchSaveResult> {
   const teacher = await requireTeacher();
   try {
     const [entries, students] = await Promise.all([
       withCurrentClasses(teacher, params.entries),
       withCurrentClasses(teacher, params.students),
     ]);
-    await upsertAttendanceBatch({ date: params.date, entries, teacherId: teacher.id });
-    await insertMissingAttendance({ date: params.date, students, status: '결석', teacherId: teacher.id });
-    return { ok: true };
+    const { kept, skippedIds } = await splitRecordedElsewhere(params.date, [...entries, ...students]);
+    const keptIds = new Set(kept.map((e) => e.studentId));
+    await upsertAttendanceBatch({
+      date: params.date,
+      entries: entries.filter((e) => keptIds.has(e.studentId)),
+      teacherId: teacher.id,
+    });
+    await insertMissingAttendance({
+      date: params.date,
+      students: students.filter((s) => keptIds.has(s.studentId)),
+      status: '결석',
+      teacherId: teacher.id,
+    });
+    return { ok: true, skippedStudentIds: [...skippedIds] };
   } catch (e) {
     return toFailure('출석 종료 일괄 저장 실패', e, '출석 종료 처리에 실패했습니다. 다시 시도해 주세요.');
   }
