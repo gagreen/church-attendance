@@ -1,5 +1,5 @@
-// 통계 > 대시보드 탭의 데이터 모양과 순수 계산(docs/screens/admin-dashboard.md).
-// 출석률 자체는 DB 함수(attendance_trend, 0011 예정)가 계산하고, 여기서는 기간 범위와 대비(차이)만 계산한다.
+// 통계 > 대시보드 탭의 데이터 모양과 순수 계산.
+// 출석률 자체는 DB 함수 attendance_trend가 계산하고, 여기서는 기간 범위와 대비(차이)만 계산한다.
 import { addDays, addMonths, sundayOfWeek } from '@/lib/date';
 import type { ClassStatRow } from '@/lib/db/statistics';
 

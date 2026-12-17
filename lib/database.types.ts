@@ -526,6 +526,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      attendance_trend: {
+        Args: { p_from: string; p_to: string; p_unit: string }
+        Returns: {
+          absent_count: number
+          active_students: number
+          bucket: string
+          class_id: string
+          class_name: string
+          late_count: number
+          present_count: number
+          present_people: number
+          present_rate: number
+          recorded_count: number
+          worship_count: number
+        }[]
+      }
       can_access_class: { Args: { target_class_id: string }; Returns: boolean }
       claim_teacher_invite: { Args: never; Returns: boolean }
       class_month_stats: {

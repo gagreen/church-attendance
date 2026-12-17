@@ -2,7 +2,7 @@
 
 - as-is: 통계(`/statistics`)는 `주별`(반별 출석·코멘트·총평 모아보기)과 `월별`(반별·학생별 월간 출석률 표) 두 탭이다. 둘 다 "한 시점"의 숫자만 보여주고, 시간에 따른 변화(추세)는 볼 수 없다.
 - to-be: 통계 화면에 **`대시보드` 탭을 추가**해 출석률·출석인원의 요약 카드, 주별·월별 추세, 반별 비교를 한 화면에서 본다. 별도 라우트는 만들지 않는다. 기존 `주별`·`월별` 탭의 동작은 바뀌지 않는다.
-- 상태: **설계 확정 — 구현 전**. 구현이 끝나면 CLAUDE.md "구현 완료"와 [statistics.md](statistics.md)에 반영한다.
+- 상태: **구현 완료** (2026-12-17). 마이그레이션 `0011_dashboard_functions.sql`.
 
 ## 확정된 결정 (2026-11-09)
 
@@ -104,7 +104,7 @@ returns table (
 
 ### 호출부
 
-- `lib/db/dashboard.ts`: `getDashboardData(today)` — `attendance_trend`를 두 번(주 12개, 월 12개) 호출하고, 반별 비교는 기존 `listClassStats(이번 달)`을 재사용한다. 세 호출은 `Promise.all`로 묶는다.
+- `lib/db/dashboard.ts`: `getDashboardData(today, month)` — `attendance_trend`를 두 번(주 12개, 월 12개) 호출하고(`thisWeekByClass`는 주별 호출의 마지막 주 반별 행에서 뽑는다), 반별 비교는 기존 `listClassStats(이번 달)`을 재사용한다. 세 호출은 `Promise.all`로 묶는다.
 - `app/actions/dashboard.ts`: `requireAdmin()` 후 `getDashboardData`를 반환한다. 반환 모양(화면에 필요한 값만):
 
 ```ts

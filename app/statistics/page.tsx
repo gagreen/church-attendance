@@ -3,8 +3,7 @@ import { getClassStatistics, getStatisticsInitialContext } from '@/app/actions/s
 import { getWeeklyOverview, getWeeklyOverviewInitialContext } from '@/app/actions/weeklyReview';
 import { AppHeader } from '@/components/AppHeader';
 import { StatisticsScreen, type StatisticsView } from '@/components/statistics/StatisticsScreen';
-import { todayInKST } from '@/lib/date';
-import { buildMockDashboardData } from '@/lib/dashboardMock';
+import { getDashboardData } from '@/app/actions/dashboard';
 
 export default async function StatisticsPage({
   searchParams,
@@ -22,9 +21,10 @@ export default async function StatisticsPage({
     getStatisticsInitialContext(),
     getWeeklyOverviewInitialContext(),
   ]);
-  const [monthlyInitialResult, weeklyInitialResult] = await Promise.all([
+  const [monthlyInitialResult, weeklyInitialResult, dashboardData] = await Promise.all([
     getClassStatistics({ classId: 'all', month: monthlyInitialContext.defaultMonth }),
     getWeeklyOverview({ classId: 'all', weekStart: weeklyInitialContext.defaultWeekStart }),
+    isAdmin ? getDashboardData() : null,
   ]);
 
   return (
@@ -37,11 +37,7 @@ export default async function StatisticsPage({
         weeklyInitialContext={weeklyInitialContext}
         weeklyInitialResult={weeklyInitialResult}
         isPastor={teacher.role === 'pastor'}
-        dashboardData={
-          isAdmin
-            ? buildMockDashboardData(todayInKST(), monthlyInitialContext.defaultMonth, monthlyInitialResult.classes)
-            : null
-        }
+        dashboardData={dashboardData}
       />
     </main>
   );
