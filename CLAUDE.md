@@ -14,9 +14,10 @@
 - **마스터 관리(설정) 화면 구현 완료**: `/settings`(관리자 전용, 상단 메뉴의 "설정") — 교사·학생·반 탭, 교사 초대(첫 로그인 시 자동 활성화), 전역 설정(`teachers_can_view_all`, `show_late_button`). 마이그레이션 `0007`이 필요하다. 설계: [docs/screens/master-management.md](docs/screens/master-management.md).
 - **교사 출석 구현 완료**: 출석 입력 화면(`/`)의 `학생 | 교사` 탭에서 교사(`role='teacher'`) 출석을 기록한다. 마이그레이션 `0008`이 필요하다. 설계: [docs/screens/teacher-attendance.md](docs/screens/teacher-attendance.md).
 - **반별 주간 총평 · 주별 모아보기 구현 완료**: 출석 입력 화면(`/`) 학생 탭 하단의 반별 주간 총평(반·주당 1건 공동 작성) · 통계(`/statistics`) 기본 화면인 주별 모아보기(반별 출석·코멘트·총평 + 목사님 답글, 기존 월간 통계는 `월별` 서브 탭). 마이그레이션 `0009`가 필요하다. 설계: [docs/screens/weekly-review.md](docs/screens/weekly-review.md).
-- **통계 대시보드 구현 완료**: 통계(`/statistics`)에 관리자 전용 `대시보드` 탭(관리자 기본 탭) — 요약 카드·주별/월별 추세·반별 비교, PC 우선 + 모바일 반응형. 마이그레이션 `0011`(`attendance_trend`)이 필요하다(프로덕션 미적용). 설계: [docs/screens/admin-dashboard.md](docs/screens/admin-dashboard.md).
+- **통계 대시보드 구현 완료**: 통계(`/statistics`)에 관리자 전용 `대시보드` 탭(관리자 기본 탭) — 요약 카드·주별/월별 추세·반별 비교, PC 우선 + 모바일 반응형. 마이그레이션 `0011`(`attendance_trend`)이 필요하다. 설계: [docs/screens/admin-dashboard.md](docs/screens/admin-dashboard.md).
+- **부서 단위 확대 설계 확정, 구현 전**: 한 교회의 여러 부서(영아부·유치부·초등부·청소년부)가 한 앱을 함께 쓰도록 구조를 바꾼다(부서·교회 관리자, 초대 폐지, 생년월일 기반 학년·나이·개월 수 표시). 마이그레이션 `0012`·`0013` 예정. 아래 권한 모델·데이터 모델은 구현 전까지 현재 동작 기준이다. 설계: [docs/screens/multi-department.md](docs/screens/multi-department.md).
 - **아직 안 된 것**: 출석 기록 원본 엑셀 내보내기(통계 리포트만 구현됨), 교사 출석의 통계·엑셀·이력 화면, 주별 모아보기 엑셀 내보내기.
-- `0001`~`0010`은 프로덕션에 모두 적용 완료(`0011`은 아직)(`0010` 가입 전 교사 출석 포함). `lib/database.types.ts`도 적용 후 재생성·커밋되어 더 이상 수기 추가분이 아니다.
+- `0001`~`0011`은 프로덕션에 모두 적용 완료(`0010` 가입 전 교사 출석, `0011` 대시보드 포함). `lib/database.types.ts`도 적용 후 재생성·커밋되어 더 이상 수기 추가분이 아니다.
 
 이 문서와 `docs/data-model-guide.md`, `docs/screens/*.md`가 앞으로 작성될 모든 코드가 따라야 할 확정 사양이다.
 
@@ -107,7 +108,7 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 
 - **관리자** (복수 가능): 전체 반·학생 조회/통계, 교사·학생 마스터 관리, 모든 기록 수정 가능. `app_settings.teachers_can_view_all` 스위치도 관리자만 바꾼다.
 - **교사**: 기본(`teachers_can_view_all = true`)으로는 모든 반·학생을 조회하고 출석을 입력·수정할 수 있다(학생 전체보기 포함). 관리자가 스위치를 끄면 `teacher_classes`에 매핑된 담당 반만 가능하다. 스위치는 전체 교사 일괄 적용이며 교사별 개별 설정은 없다. 읽기·쓰기 권한은 분리하지 않는다. `student_notes`와 `attendance.comment`도 같은 범위로 공개된다.
-- **목사님** (`role='pastor'`, `teachers` 테이블에 등록): 모든 학생의 출석·코멘트·메모를 **조회/수정** 할 수 있다.
+- **목사님** (`role='pastor'`, `teachers` 테이블에 등록): 모든 학생의 출석·코멘트·메모를 **조회** 할 수 있다(현재 DB는 조회 전용). 부서 확대 후에는 소속 부서 학생의 출석·코멘트·메모를 조회·수정할 수 있다 — [multi-department.md](docs/screens/multi-department.md).
 - **교사 출석**: 관리 대상은 활성 `role='teacher'`와 아직 로그인하지 않은 `role='teacher'` 초대(가입 전 교사, 기록은 `invite_id`로 저장 후 첫 로그인 때 `teacher_id`로 이관, 초대 취소 시 기록도 삭제)이고, 로그인한 활성 사용자 전원(교사·관리자·목사님)이 어떤 교사의 출석이든 입력·수정·조회할 수 있다(본인 체크인과 대리 입력을 구분하지 않음). 반에 종속되지 않으므로 `teachers_can_view_all`·`can_access_class`와 무관하며, 대상 검증은 RLS(`is_attendance_teacher`)가 한다. 교사 명단은 `teachers`가 본인·관리자만 조회 가능해 `list_attendance_teachers()`(security definer)로만 읽는다.
 - 로그인 사용자가 `teachers` 테이블에 없으면 접근 차단 (화이트리스트 방식, 자체 회원가입 없음). Supabase Auth 자체는 Google 계정이면 누구나 로그인에 성공할 수 있으므로, 반드시 애플리케이션 레벨(및 RLS 정책)에서 `teachers.is_active` 여부를 확인해 차단한다.
 - 권한은 애플리케이션 코드뿐 아니라 **Supabase RLS(Row Level Security) 정책으로 DB 레벨에서도 이중으로 강제**한다 — Server Action에서의 권한 체크가 누락되더라도 DB가 잘못된 접근을 막아주는 것이 Postgres 전환의 핵심 이점이다.

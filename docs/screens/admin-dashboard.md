@@ -153,4 +153,4 @@ type DashboardData = {
 
 ## 멀티 부서 설계와의 관계
 
-[multi-department.md](multi-department.md)가 구현되면 다른 통계 함수와 마찬가지로 `attendance_trend`에도 `p_department_id`를 추가하고 대시보드를 현재 부서로 한정한다. 마이그레이션 번호는 먼저 구현되는 쪽이 `0011`을 쓰고 다른 쪽이 다음 번호를 쓴다.
+[multi-department.md](multi-department.md)가 구현되면 다른 통계 함수와 마찬가지로 `attendance_trend`에도 `p_department_id`를 추가하고 대시보드를 현재 부서로 한정한다. 이 변경은 부서 확대 마이그레이션(`0012_departments.sql`)에 포함한다.
