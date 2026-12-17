@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getAccess, type Access } from '@/lib/auth';
 import { safeNextPath } from '@/lib/redirect';
+import { DevLoginButtons } from '@/components/DevLoginButtons';
 import { LoginButton } from '@/components/LoginButton';
 import { SignOutButton } from '@/components/SignOutButton';
 
@@ -67,6 +68,9 @@ export default async function LoginPage({
         <div className="mt-6 flex flex-col items-center gap-3">
           <LoginButton next={nextPath === '/' ? undefined : nextPath} />
           {(forbidden || checkFailed) && <SignOutButton />}
+          {process.env.NODE_ENV === 'development' && (
+            <DevLoginButtons next={nextPath === '/' ? undefined : nextPath} />
+          )}
         </div>
       </div>
     </main>

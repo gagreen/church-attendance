@@ -2,23 +2,29 @@
 -- `supabase db reset` 시 migrations 적용 후 자동 실행된다 (supabase/config.toml [db.seed]).
 -- 프로덕션 Supabase 프로젝트에는 절대 실행하지 않는다 — 로컬(`supabase start`) 전용 더미 데이터다.
 --
--- teachers.id는 auth.users(id)를 참조하므로, 실제 로그인 없이 화이트리스트를 시드하려면
--- auth.users에도 대응하는 더미 행을 먼저 넣어야 한다(FK 제약 충족 목적). 이 더미 계정은
--- 실제 Google 로그인과는 무관하다 — 진짜 로그인 검증은 docs/auth-setup.md대로 실제 Google
--- 계정을 등록해서 확인한다.
+-- 시드 계정 5개는 로컬에서 이메일·비밀번호(공통 `password123`)로 실제 로그인할 수 있다 — 개발 모드의
+-- /login "테스트 계정으로 로그인" 버튼이 이 계정을 쓴다. 로그인 후에도 teachers 화이트리스트 확인은 그대로 거친다.
+-- 실제 Google 로그인 검증은 docs/auth-setup.md대로 실제 Google 계정을 등록해서 확인한다.
 
--- 1) 테스트 교사용 auth.users 더미 행
+-- 1) 테스트 교사용 auth.users 행 (이메일 로그인용 비밀번호 포함)
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
   created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
   confirmation_token, recovery_token, email_change_token_new, email_change
 ) values
-  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111101', 'authenticated', 'authenticated', 'admin@example.com',   '', now(), now(), now(), '{"provider":"google","providers":["google"]}', '{"name":"관리자"}', '', '', '', ''),
-  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111102', 'authenticated', 'authenticated', 'teacher1@example.com', '', now(), now(), now(), '{"provider":"google","providers":["google"]}', '{"name":"김교사"}', '', '', '', ''),
-  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111103', 'authenticated', 'authenticated', 'teacher2@example.com', '', now(), now(), now(), '{"provider":"google","providers":["google"]}', '{"name":"이교사"}', '', '', '', ''),
-  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111104', 'authenticated', 'authenticated', 'teacher3@example.com', '', now(), now(), now(), '{"provider":"google","providers":["google"]}', '{"name":"박교사"}', '', '', '', ''),
-  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111105', 'authenticated', 'authenticated', 'pastor@example.com',  '', now(), now(), now(), '{"provider":"google","providers":["google"]}', '{"name":"최목사"}', '', '', '', '')
+  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111101', 'authenticated', 'authenticated', 'admin@example.com',   extensions.crypt('password123', extensions.gen_salt('bf')), now(), now(), now(), '{"provider":"email","providers":["email"]}', '{"name":"관리자"}', '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111102', 'authenticated', 'authenticated', 'teacher1@example.com', extensions.crypt('password123', extensions.gen_salt('bf')), now(), now(), now(), '{"provider":"email","providers":["email"]}', '{"name":"김교사"}', '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111103', 'authenticated', 'authenticated', 'teacher2@example.com', extensions.crypt('password123', extensions.gen_salt('bf')), now(), now(), now(), '{"provider":"email","providers":["email"]}', '{"name":"이교사"}', '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111104', 'authenticated', 'authenticated', 'teacher3@example.com', extensions.crypt('password123', extensions.gen_salt('bf')), now(), now(), now(), '{"provider":"email","providers":["email"]}', '{"name":"박교사"}', '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111105', 'authenticated', 'authenticated', 'pastor@example.com',  extensions.crypt('password123', extensions.gen_salt('bf')), now(), now(), now(), '{"provider":"email","providers":["email"]}', '{"name":"최목사"}', '', '', '', '')
 on conflict (id) do nothing;
+
+-- 1-1) 이메일 로그인용 identity (GoTrue는 identities 행이 있어야 비밀번호 로그인을 허용한다)
+insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+select u.id::text, u.id, jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true), 'email', now(), now(), now()
+from auth.users u
+where u.email like '%@example.com'
+on conflict (provider_id, provider) do nothing;
 
 -- 2) teachers 화이트리스트
 insert into teachers (id, email, name, role) values

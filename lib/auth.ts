@@ -76,6 +76,27 @@ export async function startGoogleSignIn(
 
 export type SignInFailure = 'auth_failed' | 'not_allowed';
 
+// 로컬 시드 계정 공통 비밀번호(supabase/seed.sql). 프로덕션 계정은 비밀번호가 없어 이 값으로는 로그인되지 않는다.
+const SEED_PASSWORD = 'password123';
+
+// 개발 모드 테스트 계정 로그인. 호출 측(Server Action)이 개발 모드·시드 이메일 여부를 먼저 확인한다.
+// 로그인 뒤에는 Google 로그인과 같이 teachers 화이트리스트를 확인하고, 없으면 세션을 폐기한다.
+export async function signInWithSeedPassword(
+  email: string
+): Promise<{ ok: true } | { ok: false; reason: SignInFailure }> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password: SEED_PASSWORD });
+  if (error) {
+    console.error('테스트 계정 로그인 실패:', error.message);
+    return { ok: false, reason: 'auth_failed' };
+  }
+
+  const access = await getAccess();
+  if (access.status === 'ok') return { ok: true };
+  await supabase.auth.signOut({ scope: 'local' });
+  return { ok: false, reason: access.status === 'forbidden' ? 'not_allowed' : 'auth_failed' };
+}
+
 // OAuth 콜백에서 받은 code를 세션으로 교환하고, 화이트리스트에 없으면 즉시 세션을 폐기한다.
 export async function completeSignIn(code: string): Promise<{ ok: true } | { ok: false; reason: SignInFailure }> {
   const supabase = await createClient();

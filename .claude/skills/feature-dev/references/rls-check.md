@@ -2,10 +2,24 @@
 
 로컬 Supabase(`supabase start`, `supabase db reset`으로 시드 적용)에서만 실행한다. 프로덕션이나 `--linked` 대상에는 절대 실행하지 않는다.
 
+## 1. 먼저 자동 테스트 실행
+
+```bash
+supabase db reset   # 로컬 전용
+supabase test db    # supabase/tests/*.sql (pgTAP)
+```
+
+`supabase/tests/rls.test.sql`이 핵심 정책(학생·출석 조회의 `teachers_can_view_all` on/off, `teachers` 조회, `app_settings` 수정, 교사 출석 쓰기, 총평 답글 쓰기)을 역할별로 검증한다. 실패하면 기존 정책이 깨진 것이다.
+
+## 2. 새 정책·변경 정책은 수동 확인 후 스크립트에 추가
+
+이번 변경으로 추가·수정된 정책은 아래 절차로 역할별 결과를 직접 확인한 뒤, 같은 기대값을 `rls.test.sql`에 케이스로 추가하고(`select plan(N)` 개수도 갱신) `supabase test db`를 다시 통과시킨다.
+
 ## 접속
 
 ```bash
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+# psql이 없으면: docker exec -it supabase_db_drive_attendance_1 psql -U postgres
 ```
 
 포트가 다르면 `supabase status`의 `DB URL`을 쓴다.
