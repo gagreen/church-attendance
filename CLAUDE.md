@@ -15,7 +15,7 @@
 - **교사 출석 구현 완료**: 출석 입력 화면(`/`)의 `학생 | 교사` 탭에서 교사(`role='teacher'`) 출석을 기록한다. 마이그레이션 `0008`이 필요하다. 설계: [docs/screens/teacher-attendance.md](docs/screens/teacher-attendance.md).
 - **반별 주간 총평 · 주별 모아보기 구현 완료**: 출석 입력 화면(`/`) 학생 탭 하단의 반별 주간 총평(반·주당 1건 공동 작성) · 통계(`/statistics`) 기본 화면인 주별 모아보기(반별 출석·코멘트·총평 + 목사님 답글, 기존 월간 통계는 `월별` 서브 탭). 마이그레이션 `0009`가 필요하다. 설계: [docs/screens/weekly-review.md](docs/screens/weekly-review.md).
 - **통계 대시보드 구현 완료**: 통계(`/statistics`)에 관리자 전용 `대시보드` 탭(관리자 기본 탭) — 요약 카드·주별/월별 추세·반별 비교, PC 우선 + 모바일 반응형. 마이그레이션 `0011`(`attendance_trend`)이 필요하다(프로덕션 미적용). 설계: [docs/screens/admin-dashboard.md](docs/screens/admin-dashboard.md).
-- **아직 안 된 것**: 출석 기록 원본 엑셀 내보내기(통계 리포트만 구현됨), 교사 출석의 통계·엑셀·이력 화면, 주별 모아보기 엑셀 내보내기, Supabase Auth Redirect URL에 Vercel 프로덕션 도메인 등록 확인, 프로덕션 최초 관리자 계정(`teachers`) 등록.
+- **아직 안 된 것**: 출석 기록 원본 엑셀 내보내기(통계 리포트만 구현됨), 교사 출석의 통계·엑셀·이력 화면, 주별 모아보기 엑셀 내보내기.
 - `0001`~`0010`은 프로덕션에 모두 적용 완료(`0011`은 아직)(`0010` 가입 전 교사 출석 포함). `lib/database.types.ts`도 적용 후 재생성·커밋되어 더 이상 수기 추가분이 아니다.
 
 이 문서와 `docs/data-model-guide.md`, `docs/screens/*.md`가 앞으로 작성될 모든 코드가 따라야 할 확정 사양이다.
@@ -45,7 +45,7 @@ Supabase Postgres (관리형 DB)
 - 로컬 개발은 Node.js + Next.js 개발 서버(Next.js 16, React 19, Tailwind 4)를 쓴다. Next.js 16은 기존 지식과 다른 점이 있으므로(예: `middleware.ts` 대신 `proxy.ts`) 코드를 쓰기 전 `AGENTS.md`의 안내대로 `node_modules/next/dist/docs/`를 확인한다.
 - 이미 셋업된 저장소를 처음 받았을 때: `npm install` → `.env.example`을 `.env.development`(로컬 Supabase, `supabase status` 값)과 `.env.production`(프로덕션 Supabase 대시보드 Project Settings → API 값)로 각각 복사해 채움 — Next.js가 `npm run dev`에서는 development, `npm run build`/`npm start`에서는 production 파일을 자동으로 로드한다 → `supabase login` → `supabase link --project-ref <project-ref>` → `npm run dev`. 값이 비어 있으면 `proxy.ts`가 모든 요청에서 에러를 낸다(의도된 동작).
 - 로그인 동작 확인에는 Google Cloud OAuth 클라이언트 발급과 Supabase의 Google 프로바이더·Redirect URL 등록이 필요하다 — [docs/auth-setup.md](docs/auth-setup.md)를 따른다. 스키마 초기 세팅 순서는 `docs/data-model-guide.md`의 "Supabase 초기 세팅 체크리스트"를 따른다.
-- 배포는 완료됨: Vercel 프로젝트에 GitHub 저장소를 연결하고 환경변수(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`)를 Production에 등록했다. 프로덕션 도메인을 Supabase Redirect URLs에 추가하는 작업은 확인이 더 필요하다(위 "아직 안 된 것" 참고).
+- 배포는 완료됨: Vercel 프로젝트에 GitHub 저장소를 연결하고 환경변수(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`)를 Production에 등록했다. 프로덕션 도메인은 Supabase Redirect URLs에 등록되어 있고, 프로덕션 최초 관리자 계정도 등록되어 있다.
 - 로컬 DB는 Supabase CLI의 로컬 환경(`supabase start`, Docker 필요)을 쓴다. `supabase db reset`을 하면 마이그레이션 적용 후 `supabase/seed.sql`이 자동 실행된다 — 반 6개·학생 20명·테스트 교사 5명(관리자 1·교사 3·목사님 1)의 **로컬 전용 더미 데이터**이며 프로덕션에는 절대 실행하지 않는다.
 - 로컬 테스트 계정 로그인: 시드 계정 5개는 공통 비밀번호 `password123`로 이메일 로그인이 된다. `npm run dev`(개발 모드)에서만 `/login`에 "테스트 계정으로 로그인" 역할 버튼(관리자·김교사·이교사·박교사·최목사)이 보이고, 누르면 Google OAuth 없이 바로 로그인된다(이후 `teachers` 화이트리스트 확인은 동일). 계정 목록은 `lib/seedAccounts.ts`, 비밀번호는 `lib/auth.ts`(서버 전용)에 있다. 프로덕션 빌드에서는 버튼이 렌더되지 않고 Server Action(`signInAsSeedUser`)도 거부한다.
 - Supabase의 `project-ref`, API 키 등 프로젝트별 민감정보는 `.env.development`/`.env.production`에만 두고(`.env.local`은 모든 모드에 로드되므로 쓰지 않는다) `.gitignore`에 포함해 커밋하지 않는다. 대신 `.env.example`을 키 이름만 채운 템플릿으로 커밋해 둔다. `supabase/.temp`(link 캐시)도 커밋하지 않는다.
