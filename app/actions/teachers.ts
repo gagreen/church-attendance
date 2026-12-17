@@ -4,12 +4,15 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin } from '@/lib/auth';
 import { toFailure, type SaveResult } from '@/lib/actionResult';
 import {
-  createTeacherInvite,
-  deleteTeacherInvite,
-  updateTeacherRow,
+  addDepartmentMember,
+  assignUnassignedUser,
+  deletePendingMember,
+  linkPendingMember,
+  updateMemberRow,
   type TeacherRole,
 } from '@/lib/db/teachers';
-import { updateAppSettings } from '@/lib/db/settings';
+import { updateDepartmentSettings } from '@/lib/db/settings';
+import { assertClassesInCurrentDepartment } from '@/lib/permissions';
 import {
   isTeacherRole,
   isUuid,
@@ -23,69 +26,47 @@ export type { SaveResult } from '@/lib/actionResult';
 
 const SETTINGS_PATH = '/settings';
 
-export type InviteTeacherParams = {
-  email: string;
-  name: string;
-  role: TeacherRole;
-  classIds: string[];
-};
+// 빈 문자열이면 null(이메일 없음), 형식이 틀리면 false.
+function parseOptionalEmail(value: unknown): string | null | false {
+  const email = normalizeEmail(String(value ?? ''));
+  if (email === '') return null;
+  return isValidEmail(email) ? email : false;
+}
 
-// 신규 교사 초대. teachers.id는 auth.users를 참조하므로 로그인 전에는 teachers 행을 만들 수 없어,
-// 초대 대기열에 넣어 두고 첫 로그인 때 claim_teacher_invite()가 teachers로 옮긴다.
-export async function inviteTeacher(params: InviteTeacherParams): Promise<SaveResult> {
+export type AddMemberParams = { name: string; email: string; role: TeacherRole };
+export type AddMemberResult = { ok: true; linked: boolean } | { ok: false; error: string };
+
+// 현재 부서에 사람을 추가한다. 이미 로그인한 이메일이면 바로 소속(linked), 아니면 로그인 전 교사로 사전 등록되어
+// 즉시 교사 출석 대상이 되고, 그 이메일로 처음 로그인할 때 소속이 자동 연결된다.
+export async function addMember(params: AddMemberParams): Promise<AddMemberResult> {
   const admin = await requireAdmin();
 
-  const email = normalizeEmail(String(params.email ?? ''));
-  if (!isValidEmail(email)) return { ok: false, error: '이메일 형식이 올바르지 않습니다.' };
   const name = normalizeName(params.name);
   if (!name) return { ok: false, error: '이름을 입력해 주세요. (50자 이내)' };
+  const email = parseOptionalEmail(params.email);
+  if (email === false) return { ok: false, error: '이메일 형식이 올바르지 않습니다.' };
   if (!isTeacherRole(params.role)) return { ok: false, error: '역할을 선택해 주세요.' };
-  const classIds = normalizeClassIds(params.classIds);
-  if (!classIds) return { ok: false, error: '담당 반 값이 올바르지 않습니다.' };
 
   try {
-    await createTeacherInvite({
-      email,
-      name,
-      role: params.role,
-      // 담당 반은 교사 역할에만 의미가 있다(관리자는 전체 접근, 목사님은 조회 전용).
-      classIds: params.role === 'teacher' ? classIds : [],
-      invitedBy: admin.id,
-    });
+    const result = await addDepartmentMember({ departmentId: admin.department.id, name, email, role: params.role });
     revalidatePath(SETTINGS_PATH);
-    return { ok: true };
+    return { ok: true, linked: result === 'linked' };
   } catch (e) {
-    return toFailure('교사 초대 실패', e, '초대에 실패했습니다. 다시 시도해 주세요.');
+    return toFailure('교사 등록 실패', e, '등록에 실패했습니다. 다시 시도해 주세요.');
   }
 }
 
-export type CancelInviteParams = { inviteId: string };
-
-export async function cancelInvite(params: CancelInviteParams): Promise<SaveResult> {
-  await requireAdmin();
-  if (!isUuid(params.inviteId)) return { ok: false, error: '잘못된 요청입니다.' };
-
-  try {
-    await deleteTeacherInvite(params.inviteId);
-    revalidatePath(SETTINGS_PATH);
-    return { ok: true };
-  } catch (e) {
-    return toFailure('초대 취소 실패', e, '초대 취소에 실패했습니다. 다시 시도해 주세요.');
-  }
-}
-
-export type UpdateTeacherParams = {
-  teacherId: string;
+export type UpdateMemberParams = {
+  memberId: string;
   isActive?: boolean;
   role?: TeacherRole;
   classIds?: string[];
 };
 
-// 마지막 활성 관리자를 비활성화하거나 강등하는 요청은 DB 트리거(teachers_guard_last_admin)가 막는다.
-export async function updateTeacher(params: UpdateTeacherParams): Promise<SaveResult> {
-  await requireAdmin();
+export async function updateMember(params: UpdateMemberParams): Promise<SaveResult> {
+  const admin = await requireAdmin();
 
-  if (!isUuid(params.teacherId)) return { ok: false, error: '잘못된 요청입니다.' };
+  if (!isUuid(params.memberId)) return { ok: false, error: '잘못된 요청입니다.' };
   if (params.isActive !== undefined && typeof params.isActive !== 'boolean') {
     return { ok: false, error: '잘못된 요청입니다.' };
   }
@@ -100,11 +81,88 @@ export async function updateTeacher(params: UpdateTeacherParams): Promise<SaveRe
   }
 
   try {
-    await updateTeacherRow({ teacherId: params.teacherId, isActive: params.isActive, role: params.role, classIds });
+    if (classIds) await assertClassesInCurrentDepartment(admin, classIds);
+    await updateMemberRow({
+      departmentId: admin.department.id,
+      memberId: params.memberId,
+      isActive: params.isActive,
+      role: params.role,
+      classIds,
+    });
     revalidatePath(SETTINGS_PATH);
     return { ok: true };
   } catch (e) {
     return toFailure('교사 수정 실패', e, '저장에 실패했습니다. 다시 시도해 주세요.');
+  }
+}
+
+export type UpdatePendingMemberParams = { memberId: string; name: string; email: string };
+
+// 로그인 전 교사의 이름·이메일 수정(역할은 teacher 고정).
+export async function updatePendingMember(params: UpdatePendingMemberParams): Promise<SaveResult> {
+  const admin = await requireAdmin();
+
+  if (!isUuid(params.memberId)) return { ok: false, error: '잘못된 요청입니다.' };
+  const name = normalizeName(params.name);
+  if (!name) return { ok: false, error: '이름을 입력해 주세요. (50자 이내)' };
+  const email = parseOptionalEmail(params.email);
+  if (email === false) return { ok: false, error: '이메일 형식이 올바르지 않습니다.' };
+
+  try {
+    await updateMemberRow({ departmentId: admin.department.id, memberId: params.memberId, name, email });
+    revalidatePath(SETTINGS_PATH);
+    return { ok: true };
+  } catch (e) {
+    return toFailure('로그인 전 교사 수정 실패', e, '저장에 실패했습니다. 다시 시도해 주세요.');
+  }
+}
+
+export type DeletePendingMemberParams = { memberId: string };
+
+// 출석 기록이 없는 로그인 전 교사만 삭제할 수 있다(기록이 있으면 비활성화).
+export async function removePendingMember(params: DeletePendingMemberParams): Promise<SaveResult> {
+  const admin = await requireAdmin();
+  if (!isUuid(params.memberId)) return { ok: false, error: '잘못된 요청입니다.' };
+
+  try {
+    await deletePendingMember(params.memberId, admin.department.id);
+    revalidatePath(SETTINGS_PATH);
+    return { ok: true };
+  } catch (e) {
+    return toFailure('로그인 전 교사 삭제 실패', e, '삭제에 실패했습니다. 다시 시도해 주세요.');
+  }
+}
+
+export type AssignUnassignedUserParams = { userId: string; role: TeacherRole };
+
+// 배정 대기 목록에서 고른 사용자를 현재 부서에 추가한다(이메일이 아니라 사용자 id로).
+export async function assignMember(params: AssignUnassignedUserParams): Promise<SaveResult> {
+  const admin = await requireAdmin();
+  if (!isUuid(params.userId)) return { ok: false, error: '잘못된 요청입니다.' };
+  if (!isTeacherRole(params.role)) return { ok: false, error: '역할을 선택해 주세요.' };
+
+  try {
+    await assignUnassignedUser(admin.department.id, params.userId, params.role);
+    revalidatePath(SETTINGS_PATH);
+    return { ok: true };
+  } catch (e) {
+    return toFailure('배정 대기 사용자 추가 실패', e, '추가에 실패했습니다. 다시 시도해 주세요.');
+  }
+}
+
+export type LinkPendingMemberParams = { memberId: string; userId: string };
+
+// 이메일 없이 등록했거나 다른 이메일로 로그인한 경우: 배정 대기 사용자를 로그인 전 교사 소속에 연결한다.
+export async function linkMember(params: LinkPendingMemberParams): Promise<SaveResult> {
+  const admin = await requireAdmin();
+  if (!isUuid(params.memberId) || !isUuid(params.userId)) return { ok: false, error: '잘못된 요청입니다.' };
+
+  try {
+    await linkPendingMember(params.memberId, params.userId, admin.department.id);
+    revalidatePath(SETTINGS_PATH);
+    return { ok: true };
+  } catch (e) {
+    return toFailure('교사 연결 실패', e, '연결에 실패했습니다. 다시 시도해 주세요.');
   }
 }
 
@@ -115,7 +173,7 @@ export async function setTeachersCanViewAll(params: SetTeachersCanViewAllParams)
   if (typeof params.value !== 'boolean') return { ok: false, error: '잘못된 요청입니다.' };
 
   try {
-    await updateAppSettings({ teachersCanViewAll: params.value }, admin.id);
+    await updateDepartmentSettings(admin.department.id, { teachersCanViewAll: params.value }, admin.id);
     revalidatePath(SETTINGS_PATH);
     return { ok: true };
   } catch (e) {
@@ -132,7 +190,7 @@ export async function setShowLateButton(params: SetShowLateButtonParams): Promis
   if (typeof params.value !== 'boolean') return { ok: false, error: '잘못된 요청입니다.' };
 
   try {
-    await updateAppSettings({ showLateButton: params.value }, admin.id);
+    await updateDepartmentSettings(admin.department.id, { showLateButton: params.value }, admin.id);
     revalidatePath(SETTINGS_PATH);
     revalidatePath('/');
     revalidatePath('/students/[id]', 'page');

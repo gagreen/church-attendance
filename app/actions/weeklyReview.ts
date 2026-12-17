@@ -15,6 +15,7 @@ import {
 } from '@/lib/db/weeklyReview';
 import { buildWeeklyOverview, type ClassReview, type WeeklyOverview } from '@/lib/weeklyOverview';
 import { parseClassReviewParams, parseWeeklyOverviewParams } from '@/lib/weeklyReviewParams';
+import { assertCanDeleteReply, assertCanReply, assertCanWriteReview } from '@/lib/permissions';
 
 export type { ClassReview, ReviewReply, WeeklyClassCard, WeeklyOverview } from '@/lib/weeklyOverview';
 export type { ClassOption } from '@/lib/db/classes';
@@ -40,6 +41,7 @@ export async function saveClassReview(params: {
   try {
     const parsed = parseClassReviewParams(params.classId, params.date);
     if (!parsed) return { ok: false, error: '저장에 실패했습니다. 다시 시도해 주세요.' };
+    await assertCanWriteReview(teacher, parsed.classId);
     const { lastModifiedByName, lastModifiedAt } = await upsertClassReview({
       weekStart: sundayOfWeek(parsed.date),
       classId: parsed.classId,
@@ -55,23 +57,23 @@ export async function saveClassReview(params: {
 export type WeeklyOverviewInitialContext = { classOptions: ClassOption[]; defaultWeekStart: string };
 
 export async function getWeeklyOverviewInitialContext(): Promise<WeeklyOverviewInitialContext> {
-  await requireTeacher();
-  return { classOptions: await listAccessibleClasses(), defaultWeekStart: thisWeekSundayInKST() };
+  const teacher = await requireTeacher();
+  return { classOptions: await listAccessibleClasses(teacher.department.id), defaultWeekStart: thisWeekSundayInKST() };
 }
 
-// 통계 > 주별 모아보기. classId가 'all'이면 접근 가능한 전체 반, 아니면 그 반 하나만 카드로 내려준다.
+// 통계 > 주별 모아보기. classId가 'all'이면 현재 부서의 접근 가능한 전체 반, 아니면 그 반 하나만 카드로 내려준다.
 export async function getWeeklyOverview(params: { weekStart: string; classId: string }): Promise<WeeklyOverview> {
   const teacher = await requireTeacher();
   const parsed = parseWeeklyOverviewParams(params.classId, params.weekStart);
   if (!parsed) throw new Error('잘못된 주별 모아보기 조회 조건입니다.');
 
-  const allClasses = await listAccessibleClasses();
+  const allClasses = await listAccessibleClasses(teacher.department.id);
   const classes = parsed.classId === 'all' ? allClasses : allClasses.filter((c) => c.id === parsed.classId);
   if (classes.length === 0) return { weekStart: parsed.weekStart, cards: [] };
 
   const classIds = classes.map((c) => c.id);
   const [attendanceRows, reviews, activeStudentCounts] = await Promise.all([
-    listWeeklyAttendance(parsed.weekStart, classIds),
+    listWeeklyAttendance(parsed.weekStart, classIds, teacher.department),
     listClassReviews(parsed.weekStart, classIds, teacher.id),
     countActiveStudentsByClass(classIds),
   ]);
@@ -90,6 +92,7 @@ export async function addReviewReply(params: { reviewId: string; body: string })
   try {
     const trimmed = params.body.trim();
     if (trimmed === '') return { ok: false, error: '답글 내용을 입력해 주세요.' };
+    await assertCanReply(teacher, params.reviewId);
     await dbAddReviewReply({ reviewId: params.reviewId, body: trimmed, teacherId: teacher.id });
     return { ok: true };
   } catch (e) {
@@ -98,8 +101,9 @@ export async function addReviewReply(params: { reviewId: string; body: string })
 }
 
 export async function deleteReviewReply(params: { replyId: string }): Promise<SaveResult> {
-  await requireTeacher();
+  const teacher = await requireTeacher();
   try {
+    await assertCanDeleteReply(teacher, params.replyId);
     await dbDeleteReviewReply(params.replyId);
     return { ok: true };
   } catch (e) {

@@ -2,7 +2,7 @@
 
 - as-is: 청소년부 한 부서 전용, 관리자가 이메일로 초대한 사람만 로그인
 - to-be: 한 교회 안의 여러 부서(영아부·유치부·초등부·청소년부)가 한 앱·한 Supabase 프로젝트를 함께 쓴다. 초대 없이 누구나 Google로 로그인하고, 관리자가 부서에 배정해야 화면이 열린다.
-- 상태: **설계 확정 (2026-12-18) — 구현 전**. 단계별로 구현이 끝날 때마다 CLAUDE.md·`docs/data-model-guide.md`·`docs/auth-setup.md`·`docs/screens/teacher-attendance.md`·`docs/screens/master-management.md`의 현행 설명을 이 문서 기준으로 바꾼다(그 전까지 그 문서들은 현재 동작을 설명한다).
+- 상태: **설계 확정 (2026-12-18) — 1단계 구현 완료(`0012`, 프로덕션 미적용), 2·3단계 구현 전**. 1단계 내용은 CLAUDE.md·`docs/data-model-guide.md`·`docs/auth-setup.md`·`docs/screens/teacher-attendance.md`·`docs/screens/master-management.md`의 현행 설명에 반영했다. 2·3단계가 끝날 때마다 같은 문서들을 갱신한다.
 - 마이그레이션 번호: `0011`은 통계 대시보드(`0011_dashboard_functions.sql`)가 먼저 사용했다. 부서 확대는 `0012`, `grade` 컬럼 삭제는 `0013`이다.
 
 ## 확정된 결정 (2026-11-09, 2026-12-18 추가)
@@ -55,7 +55,7 @@ teacher_departments (신규, teachers.role 대체 — 실질적인 화이트리�
   check: 사전 등록(teacher_id null)은 role = 'teacher'만 허용 — 권한 역할은 로그인한 사람에게만 준다
 
 teacher_classes     반의 부서에 활성 소속(teacher_id 연결됨)인 교사만 매핑 가능 — 트리거로 검사.
-                    소속을 비활성화/삭제하면 그 부서 반 매핑도 함께 삭제한다.
+                    소속을 비활성화해도 그 부서 반 매핑은 남긴다(권한은 dept_role이 막고, 다시 켜면 복구).
 
 teacher_invites, teacher_invite_classes, claim_teacher_invite(), is_attendance_invite()
                     drop (초대 제도 폐지 — 남은 초대는 사전 등록 소속으로 이관, 아래 "기존 데이터 이관" 4번)
@@ -142,9 +142,8 @@ Google 로그인 (누구나 성공)
 | 헬퍼 | 의미 |
 | --- | --- |
 | `is_church_admin()` | `teachers.is_active` + `is_church_admin` |
-| `dept_role(dept)` | 그 부서에서의 활성 역할(`teacher_departments.teacher_id = auth.uid()`인 행만 — 사전 등록 행은 아무 권한도 주지 않는다. 없으면 null). 교회 관리자는 모든 부서에서 `'admin'`. 계정이 차단(`teachers.is_active = false`)이면 항상 null |
-| `is_member()` | 활성 소속이 하나 이상이거나 교회 관리자 (기존 `current_role_name() is not null` 자리) |
-| `class_dept(class)` | 반의 부서 (security definer) |
+| `dept_role(dept)` | 그 부서에서의 활성 역할(`teacher_departments.teacher_id = auth.uid()`인 행만 — 사전 등록 행은 아무 권한도 주지 않는다. 없으면 null). 비활성 부서(`departments.is_active = false`)의 소속도 권한이 없다. 교회 관리자는 부서 활성 여부와 무관하게 모든 부서에서 `'admin'`(비활성 부서를 다시 켤 수 있어야 하므로). 계정이 차단(`teachers.is_active = false`)이면 항상 null |
+| `private.class_dept(class)` | 반의 부서 (security definer, API에 노출되지 않는 `private` 스키마) |
 | `can_access_class(class)` | `dept_role(class_dept(class))`가 admin → true / teacher → 그 부서 `teachers_can_view_all` 또는 `teacher_classes` 매핑 / 그 외 false |
 | `can_view_class(class)` | `can_access_class` 또는 그 부서 pastor (기존 `or is_pastor()` 자리) |
 
@@ -166,10 +165,10 @@ Google 로그인 (누구나 성공)
 - 학생의 다른 부서 반 이동: `students` 쓰기 정책이 이동 전(using)·이동 후(with check) 반 모두 접근 가능해야 하므로
   두 부서 모두 관리 권한이 있는 사람(사실상 교회 관리자)만 가능하다. 과거 출석은 당시 반=당시 부서에 남고,
   `student_notes`는 학생을 따라가므로 새 부서에서 이전 메모가 보인다(진급 시 인수인계 목적상 의도된 동작).
-- `list_teacher_names()`의 "로그인 사용자면 허용" 조건은 `is_member()`로 바꾼다.
+- `list_teacher_names()`는 호출자가 볼 수 있는 총평·답글·메모의 작성자 이름만 돌려준다(작성자가 비활성·차단돼도 기록이 보이면 이름도 보인다). 부서 인자는 두지 않는다.
 - 교사 출석: 입력·조회는 "로그인한 활성 사용자 전원" → "그 부서 활성 소속 전원". 대상은 그 부서 활성 `role='teacher'` 소속 행(연결 여부 무관 — 사전 등록 포함). `is_attendance_teacher(teacher_id)` → `is_attendance_member(member_id)`.
 - 마지막 관리자 보호 트리거: `teachers` → "활성 교회 관리자 최소 1명"으로 변경. 부서 관리자는 0명이어도 교회 관리자가 관리할 수 있으므로 막지 않는다.
-- 통계 함수(`class_month_stats`·`student_month_stats`·대시보드 `attendance_trend`)·`list_attendance_teachers()`·`list_teacher_names()`에 `p_department_id` 인자 추가. `attendance_trend`의 `can_access_class(c.id) or is_pastor()` 조건도 `can_view_class`로 바꾼다.
+- 통계 함수(`class_month_stats`·`student_month_stats`·대시보드 `attendance_trend`)·`list_attendance_teachers()`에 `p_department_id` 인자 추가(`list_teacher_names()`는 볼 수 있는 기록의 작성자로 한정하므로 부서 인자가 없다). `attendance_trend`의 `can_access_class(c.id) or is_pastor()` 조건도 `can_view_class`로 바꾼다.
 
 ## 화면
 

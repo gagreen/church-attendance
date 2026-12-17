@@ -18,10 +18,10 @@ const TABS: { value: AttendanceTab; label: string }[] = [
 // 반 선택은 학생 탭에서만 쓴다(교사 탭에서는 숨기고 학생 탭으로 돌아오면 그대로 복원된다).
 export function AttendanceScreen({
   initialContext,
-  readOnly,
+  reviewReadOnly,
 }: {
   initialContext: AttendanceInitialContext;
-  readOnly: boolean; // 학생 탭 전용(목사님). 교사 탭은 모두 입력 가능하다.
+  reviewReadOnly: boolean; // 목사님은 출석은 입력하지만 반별 총평 본문은 읽기만 한다.
 }) {
   const [tab, setTab] = useState<AttendanceTab>('student');
   const [classId, setClassId] = useState(initialContext.defaultClassId);
@@ -85,7 +85,7 @@ export function AttendanceScreen({
   return tab === 'student' ? (
     <StudentAttendancePanel
       initialContext={initialContext}
-      readOnly={readOnly}
+      reviewReadOnly={reviewReadOnly}
       classId={classId}
       date={date}
       header={header}

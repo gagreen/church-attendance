@@ -19,15 +19,15 @@ export type StatisticsInitialContext = {
 };
 
 export async function getStatisticsInitialContext(): Promise<StatisticsInitialContext> {
-  await requireTeacher();
-  return { classOptions: await listAccessibleClasses(), defaultMonth: currentMonthInKST() };
+  const teacher = await requireTeacher();
+  return { classOptions: await listAccessibleClasses(teacher.department.id), defaultMonth: currentMonthInKST() };
 }
 
 export type GetClassStatisticsParams = { classId: string | 'all'; month: string }; // month: YYYY-MM
 
 export async function getClassStatistics(params: GetClassStatisticsParams): Promise<ClassStatisticsResult> {
-  await requireTeacher();
+  const teacher = await requireTeacher();
   const parsed = parseStatisticsParams(params.classId, params.month);
   if (!parsed) throw new Error('잘못된 통계 조회 조건입니다.');
-  return getClassStatisticsResult(parsed.classId, parsed.month);
+  return getClassStatisticsResult(parsed.classId, parsed.month, teacher.department);
 }

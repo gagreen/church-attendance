@@ -57,7 +57,7 @@ create index class_review_replies_review_idx on class_review_replies (review_id,
 | `class_review_replies` | 부모 총평의 반 기준으로 위와 동일 | insert: `current_role_name() = 'pastor'` 이고 `created_by = auth.uid()`. delete: `created_by = auth.uid()`(본인 답글만, update 정책은 두지 않음) |
 
 - 총평 조회 범위는 학생 출석과 같은 규칙(`teachers_can_view_all` 스위치, 담당 반)을 따른다. 스위치를 끄면 교사는 담당 반의 총평·답글만 본다.
-- 참고: [CLAUDE.md](../../CLAUDE.md) 권한 모델은 목사님을 "조회/수정"으로 적고 있으나 현재 마이그레이션(`0002`)의 RLS는 학생 데이터에 대해 조회 전용이다. 이 기능은 **DB 기준(총평 쓰기 불가, 답글만 가능)**으로 설계했다. 목사님이 총평도 고칠 수 있게 하려면 RLS와 이 표를 같이 바꿔야 한다.
+- 참고: 목사님은 `0012`부터 소속 부서 학생 출석·메모를 수정할 수 있지만, 총평 본문은 계속 쓰기 불가(답글만 가능)다. 출석 입력 화면도 총평만 읽기 전용으로 둔다.
 - `supabase gen types typescript`로 `lib/database.types.ts`를 재생성한다.
 
 ## 화면 1 — 출석 입력 화면 하단의 총평

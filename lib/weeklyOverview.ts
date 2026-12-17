@@ -28,7 +28,7 @@ export type WeeklyAttendanceRow = {
   classId: string; // 기록 당시 반(attendance.class_id) — 반 이동 처리 원칙과 동일
   studentId: string;
   studentName: string;
-  grade: string | null;
+  ageRank: number | null; // 정렬용(lib/studentAge). 표시하지 않는다
   date: string;
   status: AttendanceStatus;
   comment: string | null;
@@ -68,10 +68,10 @@ export function buildWeeklyOverview(params: {
 
     // 결석/지각 이름 목록은 학생당 1회만(같은 주에 같은 상태로 두 번 기록돼도 이름은 중복 표시하지 않는다).
     function uniqueNamesByStatus(status: AttendanceStatus): string[] {
-      const byStudent = new Map<string, { grade: string | null; name: string }>();
+      const byStudent = new Map<string, { ageRank: number | null; name: string }>();
       for (const r of rows) {
         if (r.status === status && !byStudent.has(r.studentId)) {
-          byStudent.set(r.studentId, { grade: r.grade, name: r.studentName });
+          byStudent.set(r.studentId, { ageRank: r.ageRank, name: r.studentName });
         }
       }
       return sortStudents([...byStudent.values()]).map((s) => s.name);

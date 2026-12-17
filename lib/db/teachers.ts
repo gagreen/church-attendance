@@ -1,199 +1,301 @@
 import { createClient } from '@/lib/supabase/server';
-import type { Tables, TablesUpdate } from '@/lib/database.types';
+import type { TablesUpdate } from '@/lib/database.types';
 import { UserFacingError, assertAffected, isUniqueViolation } from '@/lib/db/errors';
-
-export type Teacher = Pick<Tables<'teachers'>, 'id' | 'email' | 'name' | 'role'>;
-
-// 로그인 사용자 본인의 활성 교사 행을 조회한다. 화이트리스트에 없거나 비활성이면 null.
-// RLS(teachers_select_self)가 본인 행 조회를 허용하므로 anon 키 + 사용자 세션으로 충분하다.
-export async function findActiveTeacherById(id: string): Promise<Teacher | null> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('teachers')
-    .select('id, email, name, role')
-    .eq('id', id)
-    .eq('is_active', true)
-    .maybeSingle();
-
-  // "행 없음"(null)과 "조회 실패"를 구분한다 — DB 장애를 "권한 없음"으로 오인하지 않도록 던진다.
-  if (error) throw new Error(`teachers 조회 실패: ${error.message}`);
-  return data;
-}
-
-// ---------------------------------------------------------------------------------------------
-// 마스터 관리(관리자 전용) — docs/screens/master-management.md
-// ---------------------------------------------------------------------------------------------
+import type { AgeDisplay } from '@/lib/studentAge';
 
 export type TeacherRole = 'admin' | 'teacher' | 'pastor';
 
-export type TeacherAdminRow = {
+export type Department = {
   id: string;
-  email: string;
   name: string;
-  role: TeacherRole;
-  isActive: boolean;
-  classIds: string[]; // teacher_classes 매핑. 역할과 무관하게 저장돼 있으며, 화면은 role === 'teacher'일 때만 보여준다.
+  ageDisplay: AgeDisplay;
+  teachersCanViewAll: boolean;
+  showLateButton: boolean;
 };
 
-export type TeacherInviteRow = {
+// 로그인한 사용자 본인의 계정 행(teachers). 행이 있다는 것만으로는 아무 권한도 없다 — 권한은 부서 소속이 준다.
+export type Account = { id: string; email: string; name: string; isActive: boolean; isChurchAdmin: boolean };
+
+export type Membership = { department: Department; role: TeacherRole };
+
+const DEPARTMENT_COLUMNS = 'id, name, sort_order, age_display, teachers_can_view_all, show_late_button';
+
+type DepartmentRow = {
   id: string;
-  email: string;
   name: string;
-  role: TeacherRole;
-  classIds: string[];
-  attendanceCount: number; // 취소하면 함께 삭제되는 가입 전 출석 기록 수(teacher_attendance.invite_id)
+  sort_order: number;
+  age_display: string;
+  teachers_can_view_all: boolean;
+  show_late_button: boolean;
 };
 
-function groupBy<T, K extends string>(rows: T[], key: (row: T) => K, value: (row: T) => string): Map<K, string[]> {
-  const map = new Map<K, string[]>();
-  for (const row of rows) {
-    const k = key(row);
-    map.set(k, [...(map.get(k) ?? []), value(row)]);
-  }
-  return map;
+function toDepartment(row: DepartmentRow): Department {
+  return {
+    id: row.id,
+    name: row.name,
+    ageDisplay: row.age_display as AgeDisplay,
+    teachersCanViewAll: row.teachers_can_view_all,
+    showLateButton: row.show_late_button,
+  };
 }
 
-// 활성·비활성 교사 전체(관리자 RLS: teachers_select_self가 is_admin()이면 전체 조회 허용). 이름 가나다순.
-export async function listTeachersForAdmin(): Promise<TeacherAdminRow[]> {
+// "행 없음"(null)과 "조회 실패"를 구분한다 — DB 장애를 "권한 없음"으로 오인하지 않도록 던진다.
+export async function findAccountById(id: string): Promise<Account | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('teachers')
+    .select('id, email, name, is_active, is_church_admin')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw new Error(`teachers 조회 실패: ${error.message}`);
+  if (!data) return null;
+  return { id: data.id, email: data.email, name: data.name, isActive: data.is_active, isChurchAdmin: data.is_church_admin };
+}
+
+// 본인의 활성 소속. 부서 순서(sort_order → 이름)대로 정렬한다 — 첫 번째가 기본 현재 부서다.
+export async function listMyMemberships(teacherId: string): Promise<Membership[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('teacher_departments')
+    .select(`role, departments(${DEPARTMENT_COLUMNS})`)
+    .eq('teacher_id', teacherId)
+    .eq('is_active', true)
+    .eq('departments.is_active', true);
+  if (error) throw new Error(`teacher_departments 조회 실패: ${error.message}`);
+
+  return (data ?? [])
+    .filter((m) => m.departments !== null)
+    .sort(
+      (a, b) =>
+        a.departments!.sort_order - b.departments!.sort_order ||
+        a.departments!.name.localeCompare(b.departments!.name, 'ko')
+    )
+    .map((m) => ({ department: toDepartment(m.departments!), role: m.role as TeacherRole }));
+}
+
+// 소속이 없는 교회 관리자가 들어갈 기본 부서(정렬상 첫 활성 부서). 부서가 하나도 없으면 null.
+export async function findFirstDepartment(): Promise<Department | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('departments')
+    .select(DEPARTMENT_COLUMNS)
+    .eq('is_active', true)
+    .order('sort_order')
+    .order('name')
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`departments 조회 실패: ${error.message}`);
+  return data ? toDepartment(data) : null;
+}
+
+// 로그인할 때마다 호출: 본인 계정 행 생성(없을 때만) + 이메일로 사전 등록된 소속 연결.
+export async function registerSelf(): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('register_self');
+  if (error) throw new Error(`register_self 실패: ${error.message}`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// 교사 탭(부서 관리자 전용) — docs/screens/master-management.md
+// ---------------------------------------------------------------------------------------------
+
+export type MemberAdminRow = {
+  memberId: string;
+  teacherId: string | null; // null = 로그인 전(사전 등록)
+  name: string;
+  email: string | null;
+  role: TeacherRole;
+  isActive: boolean;
+  classIds: string[]; // 이 부서 반 중 담당 반. 역할과 무관하게 저장돼 있으며, 화면은 role === 'teacher'일 때만 보여준다.
+  attendanceCount: number; // 교사 출석 기록 수. 사전 등록은 0일 때만 삭제할 수 있다
+};
+
+export type UnassignedUser = { id: string; name: string; email: string; createdAt: string };
+
+// 부서 소속 전체(비활성 포함). 연결된 소속의 이름·이메일은 계정(teachers) 값을 우선한다. 이름 가나다순.
+export async function listMembersForAdmin(departmentId: string): Promise<MemberAdminRow[]> {
   const supabase = await createClient();
 
-  const [{ data: teachers, error }, { data: mappings, error: mappingsError }] = await Promise.all([
-    supabase.from('teachers').select('id, email, name, role, is_active'),
-    supabase.from('teacher_classes').select('teacher_id, class_id'),
+  const { data: members, error } = await supabase
+    .from('teacher_departments')
+    .select('id, teacher_id, name, email, role, is_active, teachers(name, email)')
+    .eq('department_id', departmentId);
+  if (error) throw new Error(`teacher_departments 조회 실패: ${error.message}`);
+
+  const memberIds = (members ?? []).map((m) => m.id);
+  const teacherIds = (members ?? []).flatMap((m) => (m.teacher_id ? [m.teacher_id] : []));
+  const [{ data: mappings, error: mappingsError }, { data: records, error: recordsError }] = await Promise.all([
+    supabase
+      .from('teacher_classes')
+      .select('teacher_id, class_id, classes!inner(department_id)')
+      .eq('classes.department_id', departmentId)
+      .in('teacher_id', teacherIds),
+    supabase.from('teacher_attendance').select('member_id').in('member_id', memberIds),
   ]);
-  if (error) throw new Error(`teachers 조회 실패: ${error.message}`);
   if (mappingsError) throw new Error(`teacher_classes 조회 실패: ${mappingsError.message}`);
+  if (recordsError) throw new Error(`teacher_attendance 조회 실패: ${recordsError.message}`);
 
-  const classIdsByTeacher = groupBy(mappings ?? [], (m) => m.teacher_id, (m) => m.class_id);
+  const classIdsByTeacher = new Map<string, string[]>();
+  for (const m of mappings ?? []) {
+    classIdsByTeacher.set(m.teacher_id, [...(classIdsByTeacher.get(m.teacher_id) ?? []), m.class_id]);
+  }
+  const recordCount = new Map<string, number>();
+  for (const r of records ?? []) recordCount.set(r.member_id, (recordCount.get(r.member_id) ?? 0) + 1);
 
-  return (teachers ?? [])
-    .map((t) => ({
-      id: t.id,
-      email: t.email,
-      name: t.name,
-      role: t.role as TeacherRole,
-      isActive: t.is_active,
-      classIds: classIdsByTeacher.get(t.id) ?? [],
+  return (members ?? [])
+    .map((m) => ({
+      memberId: m.id,
+      teacherId: m.teacher_id,
+      name: m.teachers?.name ?? m.name,
+      email: m.teachers?.email ?? m.email,
+      role: m.role as TeacherRole,
+      isActive: m.is_active,
+      classIds: m.teacher_id ? (classIdsByTeacher.get(m.teacher_id) ?? []) : [],
+      attendanceCount: recordCount.get(m.id) ?? 0,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }
 
-// 아직 로그인하지 않은 초대 대기열. 오래된 초대가 위로 온다.
-export async function listInvitesForAdmin(): Promise<TeacherInviteRow[]> {
+export async function listUnassignedUsers(): Promise<UnassignedUser[]> {
   const supabase = await createClient();
-
-  const [{ data: invites, error }, { data: mappings, error: mappingsError }, { data: records, error: recordsError }] =
-    await Promise.all([
-      supabase.from('teacher_invites').select('id, email, name, role').order('invited_at', { ascending: true }),
-      supabase.from('teacher_invite_classes').select('invite_id, class_id'),
-      supabase.from('teacher_attendance').select('invite_id').not('invite_id', 'is', null),
-    ]);
-  if (error) throw new Error(`teacher_invites 조회 실패: ${error.message}`);
-  if (mappingsError) throw new Error(`teacher_invite_classes 조회 실패: ${mappingsError.message}`);
-  if (recordsError) throw new Error(`teacher_attendance 조회 실패: ${recordsError.message}`);
-
-  const classIdsByInvite = groupBy(mappings ?? [], (m) => m.invite_id, (m) => m.class_id);
-  const recordCountByInvite = new Map<string, number>();
-  for (const r of records ?? []) {
-    if (r.invite_id) recordCountByInvite.set(r.invite_id, (recordCountByInvite.get(r.invite_id) ?? 0) + 1);
-  }
-
-  return (invites ?? []).map((i) => ({
-    id: i.id,
-    email: i.email,
-    name: i.name,
-    role: i.role as TeacherRole,
-    classIds: classIdsByInvite.get(i.id) ?? [],
-    attendanceCount: recordCountByInvite.get(i.id) ?? 0,
-  }));
+  const { data, error } = await supabase.rpc('list_unassigned_users');
+  if (error) throw new Error(`배정 대기 목록 조회 실패: ${error.message}`);
+  return (data ?? []).map((u) => ({ id: u.id, name: u.name, email: u.email, createdAt: u.created_at }));
 }
 
-type CreateInviteParams = {
-  email: string; // 호출부에서 trim + 소문자로 정규화해서 넘긴다
-  name: string;
-  role: TeacherRole;
-  classIds: string[];
-  invitedBy: string;
+// DB 함수가 던지는 예외 이름 → 사용자 메시지.
+const MEMBER_ERRORS: Record<string, string> = {
+  already_member: '이미 이 부서에 등록된 사람입니다. 목록에서 활성화하거나 역할을 바꿔 주세요.',
+  pending_role_must_be_teacher: '아직 로그인하지 않은 사람은 교사 역할로만 등록할 수 있습니다.',
+  already_linked: '이미 계정이 연결된 교사입니다.',
+  user_not_found: '연결할 사용자를 찾을 수 없습니다.',
+  user_not_unassigned: '이미 다른 부서에 배정된 사용자입니다.',
 };
 
-// teacher_invites + teacher_invite_classes 두 테이블에 쓴다. supabase-js에는 트랜잭션이 없으므로,
-// 담당 반 저장이 실패하면 방금 만든 초대를 지워 "반 없는 초대"가 남지 않게 한다.
-export async function createTeacherInvite(params: CreateInviteParams): Promise<void> {
-  const supabase = await createClient();
+function memberError(error: { code?: string; message: string; details?: string | null }, what: string): Error {
+  const known = Object.keys(MEMBER_ERRORS).find((key) => error.message.includes(key));
+  if (known) return new UserFacingError(MEMBER_ERRORS[known]);
+  if (isUniqueViolation(error)) return new UserFacingError('같은 이메일로 사전 등록된 교사가 이미 있습니다.');
+  return new Error(`${what} 실패: ${error.message}`);
+}
 
-  const { data: existing, error: existingError } = await supabase
-    .from('teachers')
-    .select('id')
-    .eq('email', params.email)
+// 이미 로그인한 이메일이면 바로 소속('linked'), 아니면 로그인 전 교사로 사전 등록('pending').
+export async function addDepartmentMember(params: {
+  departmentId: string;
+  name: string;
+  email: string | null;
+  role: TeacherRole;
+}): Promise<'linked' | 'pending'> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('add_department_member', {
+    p_department_id: params.departmentId,
+    p_name: params.name,
+    p_email: params.email ?? '',
+    p_role: params.role,
+  });
+  if (error) throw memberError(error, 'add_department_member');
+  return data === 'linked' ? 'linked' : 'pending';
+}
+
+// 배정 대기 목록에서 고른 사용자를 사용자 id로 추가한다. 자격·권한은 DB 함수가 다시 확인한다.
+export async function assignUnassignedUser(departmentId: string, userId: string, role: TeacherRole): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('assign_unassigned_user', {
+    p_department_id: departmentId,
+    p_user_id: userId,
+    p_role: role,
+  });
+  if (error) throw memberError(error, 'assign_unassigned_user');
+}
+
+// 대상 소속은 현재 부서 것이어야 한다(findMember가 다른 부서 id면 거부).
+export async function linkPendingMember(memberId: string, userId: string, departmentId: string): Promise<void> {
+  await findMember(memberId, departmentId);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('link_pending_member', { p_member_id: memberId, p_user_id: userId });
+  if (error) throw memberError(error, 'link_pending_member');
+}
+
+// 소속 한 건. 같은 부서 관리자만 조회된다(RLS). 다른 부서 소속 id면 null.
+async function findMember(memberId: string, departmentId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('teacher_departments')
+    .select('id, teacher_id')
+    .eq('id', memberId)
+    .eq('department_id', departmentId)
     .maybeSingle();
-  if (existingError) throw new Error(`teachers 조회 실패: ${existingError.message}`);
-  if (existing) throw new UserFacingError('이미 등록된 교사의 이메일입니다.');
-
-  const { data: invite, error } = await supabase
-    .from('teacher_invites')
-    .insert({ email: params.email, name: params.name, role: params.role, invited_by: params.invitedBy })
-    .select('id')
-    .single();
-  if (error) {
-    if (isUniqueViolation(error)) throw new UserFacingError('이미 초대된 이메일입니다.');
-    throw new Error(`teacher_invites 저장 실패: ${error.message}`);
-  }
-
-  if (params.classIds.length === 0) return;
-  const { error: classesError } = await supabase
-    .from('teacher_invite_classes')
-    .insert(params.classIds.map((classId) => ({ invite_id: invite.id, class_id: classId })));
-  if (classesError) {
-    await supabase.from('teacher_invites').delete().eq('id', invite.id);
-    throw new Error(`teacher_invite_classes 저장 실패: ${classesError.message}`);
-  }
+  if (error) throw new Error(`teacher_departments 조회 실패: ${error.message}`);
+  if (!data) throw new UserFacingError('교사를 찾을 수 없습니다.');
+  return data;
 }
 
-export async function deleteTeacherInvite(inviteId: string): Promise<void> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.from('teacher_invites').delete().eq('id', inviteId).select('id');
-  if (error) throw new Error(`teacher_invites 삭제 실패: ${error.message}`);
-  assertAffected(data, 'teacher_invites 삭제');
-}
-
-type UpdateTeacherRowParams = {
-  teacherId: string;
+export async function updateMemberRow(params: {
+  departmentId: string;
+  memberId: string;
   isActive?: boolean;
   role?: TeacherRole;
+  name?: string;
+  email?: string | null;
   classIds?: string[];
-};
-
-export async function updateTeacherRow(params: UpdateTeacherRowParams): Promise<void> {
+}): Promise<void> {
   const supabase = await createClient();
+  const member = await findMember(params.memberId, params.departmentId);
 
-  if (params.isActive !== undefined || params.role !== undefined) {
-    const update: TablesUpdate<'teachers'> = {};
-    if (params.isActive !== undefined) update.is_active = params.isActive;
-    if (params.role !== undefined) update.role = params.role;
-
-    const { data, error } = await supabase.from('teachers').update(update).eq('id', params.teacherId).select('id');
+  const update: TablesUpdate<'teacher_departments'> = {};
+  if (params.isActive !== undefined) update.is_active = params.isActive;
+  if (params.role !== undefined) update.role = params.role;
+  if (params.name !== undefined) update.name = params.name;
+  if (params.email !== undefined) update.email = params.email;
+  if (Object.keys(update).length > 0) {
+    const { data, error } = await supabase
+      .from('teacher_departments')
+      .update(update)
+      .eq('id', params.memberId)
+      .select('id');
     if (error) {
-      // 0007의 teachers_guard_last_admin 트리거가 던지는 오류.
-      if (error.message.includes('last_active_admin')) {
-        throw new UserFacingError('활성 관리자는 최소 1명이 있어야 합니다.');
+      if (error.message.includes('teacher_departments_pending_role')) {
+        throw new UserFacingError('로그인 전 교사의 역할은 바꿀 수 없습니다.');
       }
-      throw new Error(`teachers 수정 실패: ${error.message}`);
+      if (isUniqueViolation(error)) throw new UserFacingError('같은 이메일로 사전 등록된 교사가 이미 있습니다.');
+      throw new Error(`teacher_departments 수정 실패: ${error.message}`);
     }
-    assertAffected(data, 'teachers 수정');
+    assertAffected(data, 'teacher_departments 수정');
   }
 
-  if (params.classIds !== undefined) await replaceTeacherClasses(params.teacherId, params.classIds);
+  if (params.classIds !== undefined) {
+    if (!member.teacher_id) throw new UserFacingError('로그인 전 교사에게는 담당 반을 지정할 수 없습니다.');
+    await replaceTeacherClasses(member.teacher_id, params.departmentId, params.classIds);
+  }
 }
 
-// 담당 반을 통째로 교체한다. 추가를 먼저 하고 제거를 나중에 해서, 중간에 실패해도 담당 반이 "덜 남는"
-// 상태가 아니라 "더 남는" 상태가 되게 한다(교사가 갑자기 접근 권한을 잃는 쪽이 더 나쁘다).
-async function replaceTeacherClasses(teacherId: string, classIds: string[]): Promise<void> {
+// 사전 등록만 지울 수 있다(RLS). 출석 기록이 있으면 FK(on delete restrict)가 막는다.
+export async function deletePendingMember(memberId: string, departmentId: string): Promise<void> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('teacher_departments')
+    .delete()
+    .eq('id', memberId)
+    .eq('department_id', departmentId)
+    .is('teacher_id', null)
+    .select('id');
+  if (error) {
+    if (error.code === '23503') throw new UserFacingError('출석 기록이 있는 교사는 삭제할 수 없습니다. 비활성화해 주세요.');
+    throw new Error(`teacher_departments 삭제 실패: ${error.message}`);
+  }
+  assertAffected(data, 'teacher_departments 삭제');
+}
+
+// 담당 반(이 부서 반만)을 통째로 교체한다. 추가를 먼저 하고 제거를 나중에 해서, 중간에 실패해도 담당 반이
+// "덜 남는" 상태가 아니라 "더 남는" 상태가 되게 한다(교사가 갑자기 접근 권한을 잃는 쪽이 더 나쁘다).
+async function replaceTeacherClasses(teacherId: string, departmentId: string, classIds: string[]): Promise<void> {
   const supabase = await createClient();
 
   const { data: current, error } = await supabase
     .from('teacher_classes')
-    .select('class_id')
-    .eq('teacher_id', teacherId);
+    .select('class_id, classes!inner(department_id)')
+    .eq('teacher_id', teacherId)
+    .eq('classes.department_id', departmentId);
   if (error) throw new Error(`teacher_classes 조회 실패: ${error.message}`);
 
   const currentIds = new Set((current ?? []).map((m) => m.class_id));
@@ -205,7 +307,12 @@ async function replaceTeacherClasses(teacherId: string, classIds: string[]): Pro
     const { error: addError } = await supabase
       .from('teacher_classes')
       .insert(toAdd.map((classId) => ({ teacher_id: teacherId, class_id: classId })));
-    if (addError) throw new Error(`teacher_classes 추가 실패: ${addError.message}`);
+    if (addError) {
+      if (addError.message.includes('teacher_not_in_class_department')) {
+        throw new UserFacingError('이 부서 반만 담당 반으로 지정할 수 있습니다.');
+      }
+      throw new Error(`teacher_classes 추가 실패: ${addError.message}`);
+    }
   }
   if (toRemove.length > 0) {
     const { error: removeError } = await supabase

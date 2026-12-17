@@ -5,18 +5,19 @@ import { requireAdmin } from '@/lib/auth';
 import { toFailure, type SaveResult } from '@/lib/actionResult';
 import { insertClass, updateClassRow } from '@/lib/db/classes';
 import { isUuid, normalizeName } from '@/lib/masterValidation';
+import { assertClassesInCurrentDepartment } from '@/lib/permissions';
 
 export type { SaveResult } from '@/lib/actionResult';
 
 export type CreateClassParams = { name: string };
 
 export async function createClass(params: CreateClassParams): Promise<SaveResult> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const name = normalizeName(params.name);
   if (!name) return { ok: false, error: '반 이름을 입력해 주세요. (50자 이내)' };
 
   try {
-    await insertClass(name);
+    await insertClass(name, admin.department.id);
     revalidatePath('/settings');
     return { ok: true };
   } catch (e) {
@@ -28,7 +29,7 @@ export type UpdateClassParams = { classId: string; name?: string; isActive?: boo
 
 // 비활성화(soft delete)는 배정된 학생·출석 기록을 그대로 두고 반 선택 드롭다운에서만 숨긴다.
 export async function updateClass(params: UpdateClassParams): Promise<SaveResult> {
-  await requireAdmin();
+  const admin = await requireAdmin();
   if (!isUuid(params.classId)) return { ok: false, error: '잘못된 요청입니다.' };
   if (params.isActive !== undefined && typeof params.isActive !== 'boolean') {
     return { ok: false, error: '잘못된 요청입니다.' };
@@ -41,6 +42,7 @@ export async function updateClass(params: UpdateClassParams): Promise<SaveResult
   }
 
   try {
+    await assertClassesInCurrentDepartment(admin, [params.classId]);
     await updateClassRow({ classId: params.classId, name, isActive: params.isActive });
     revalidatePath('/settings');
     return { ok: true };

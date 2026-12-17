@@ -46,8 +46,8 @@ export async function signInAsSeedUser(
   if (!result.ok) {
     return {
       error:
-        result.reason === 'not_allowed'
-          ? '화이트리스트(teachers)에 없거나 비활성화된 계정입니다.'
+        result.reason === 'blocked'
+          ? '교회 관리자가 사용을 막은 계정입니다.'
           : '로그인에 실패했습니다. 로컬 Supabase가 켜져 있고 `supabase db reset`으로 시드를 적용했는지 확인해 주세요.',
     };
   }

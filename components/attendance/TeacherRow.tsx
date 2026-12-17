@@ -37,9 +37,9 @@ export function TeacherRow({
             {row.isPending && (
               <span
                 className="shrink-0 rounded bg-zinc-100 px-1 text-[10px] font-normal text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
-                title="아직 Google 로그인을 하지 않은 초대 교사입니다. 첫 로그인 시 이 기록이 그대로 옮겨집니다."
+                title="아직 Google 로그인을 하지 않은 사전 등록 교사입니다. 첫 로그인 후에도 이 기록이 그대로 이어집니다."
               >
-                초대 대기
+                로그인 전
               </span>
             )}
           </p>
@@ -51,8 +51,6 @@ export function TeacherRow({
       saving={saving}
       dirty={dirty}
       commentOpen={commentOpen}
-      // 목사님도 교사 출석은 입력할 수 있다(docs/screens/teacher-attendance.md) — 화면 전체 readOnly와 무관.
-      readOnly={false}
       onToggleComment={onToggleComment}
       onCommentBlockedTap={onCommentBlockedTap}
       onStatusChange={onStatusChange}

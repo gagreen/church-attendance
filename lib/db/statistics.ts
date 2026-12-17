@@ -1,5 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { sortStudents } from '@/lib/db/students';
+import type { Department } from '@/lib/db/teachers';
+import { studentAge } from '@/lib/studentAge';
 
 export type StatusCounts = { 출석: number; 지각: number; 결석: number; 공예배: number };
 
@@ -22,10 +24,13 @@ export type StudentStatRow = {
 
 // month: 'YYYY-MM'. 집계(출석률 정의 포함)는 전부 DB 함수(0006 마이그레이션)가 계산하고, 여기서는 결과 행을
 // 화면용 모양으로 옮기기만 한다. RLS는 security invoker 함수라 호출자 권한 그대로 적용된다.
-export async function listClassStats(month: string): Promise<ClassStatRow[]> {
+export async function listClassStats(month: string, departmentId: string): Promise<ClassStatRow[]> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase.rpc('class_month_stats', { p_month: `${month}-01` });
+  const { data, error } = await supabase.rpc('class_month_stats', {
+    p_month: `${month}-01`,
+    p_department_id: departmentId,
+  });
   if (error) throw new Error(`class_month_stats 조회 실패: ${error.message}`);
 
   return (data ?? []).map((r) => ({
@@ -38,18 +43,24 @@ export async function listClassStats(month: string): Promise<ClassStatRow[]> {
   }));
 }
 
-// 한 반의 학생별 통계. 학년 내림차순 → 이름순(sortStudents)으로 정렬해 돌려준다.
-export async function listStudentStats(classId: string, month: string): Promise<StudentStatRow[]> {
+// 한 반의 학생별 통계. 학년(부서 표시 기준) 내림차순 → 이름순(sortStudents)으로 정렬해 돌려준다.
+// 같은 반 안의 순서는 학년도가 바뀌어도 그대로라 기준일은 그 달 1일로 둔다.
+export async function listStudentStats(classId: string, month: string, department: Department): Promise<StudentStatRow[]> {
   const supabase = await createClient();
 
   const { data, error } = await supabase.rpc('student_month_stats', {
     p_class_id: classId,
     p_month: `${month}-01`,
+    p_department_id: department.id,
   });
   if (error) throw new Error(`student_month_stats 조회 실패: ${error.message}`);
 
   const rows = (data ?? []).map((r) => ({
-    grade: r.grade as string | null,
+    ageRank: studentAge(
+      { birthDate: r.birth_date, gradeOffset: r.grade_offset, legacyGrade: r.grade },
+      department.ageDisplay,
+      `${month}-01`
+    ).rank,
     name: r.student_name,
     row: {
       studentId: r.student_id,
@@ -71,11 +82,12 @@ export type ClassStatisticsResult = {
 // students는 특정 반을 골랐을 때만 그 반 학생들.
 export async function getClassStatisticsResult(
   classId: string | 'all',
-  month: string
+  month: string,
+  department: Department
 ): Promise<ClassStatisticsResult> {
   const [classes, students] = await Promise.all([
-    listClassStats(month),
-    classId === 'all' ? Promise.resolve(null) : listStudentStats(classId, month),
+    listClassStats(month, department.id),
+    classId === 'all' ? Promise.resolve(null) : listStudentStats(classId, month, department),
   ]);
   return { classes, students };
 }

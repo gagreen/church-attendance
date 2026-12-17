@@ -1,9 +1,10 @@
 'use server';
 
 import { requireTeacher } from '@/lib/auth';
+import { toFailure } from '@/lib/actionResult';
+import { withCurrentClasses } from '@/lib/permissions';
 import { thisWeekSundayInKST } from '@/lib/date';
 import { listAccessibleClasses, listAssignedClassIds, type ClassOption } from '@/lib/db/classes';
-import { getAppSettings } from '@/lib/db/settings';
 import { listActiveStudents } from '@/lib/db/students';
 import {
   insertMissingAttendance,
@@ -22,7 +23,7 @@ export type AttendanceViewRow = {
   studentName: string;
   classId: string;
   className: string;
-  grade: string | null;
+  gradeLabel: string | null; // 선택한 날짜 기준 학년/나이(부서 표시 설정). null = 미지정
   status: AttendanceStatus | null; // null = 미체크
   comment: string | null;
 };
@@ -31,7 +32,7 @@ export type AttendanceInitialContext = {
   classOptions: ClassOption[];
   defaultClassId: string; // 'all' 또는 class id
   defaultDate: string;
-  showLateButton: boolean; // app_settings.show_late_button — 상태 버튼·요약 바의 `지각` 표시 여부
+  showLateButton: boolean; // 현재 부서 show_late_button — 상태 버튼·요약 바의 `지각` 표시 여부
 };
 
 // 화면 최초 진입 시 컨텍스트 바 기본값. 로그인 직후 별도 화면 없이 이 화면으로 바로 들어오므로
@@ -39,11 +40,11 @@ export type AttendanceInitialContext = {
 // localStorage에 기억된 값이 있으면 클라이언트에서 이 기본값을 덮어쓴다.
 export async function getAttendanceInitialContext(): Promise<AttendanceInitialContext> {
   const teacher = await requireTeacher();
-  const [classOptions, settings] = await Promise.all([listAccessibleClasses(), getAppSettings()]);
+  const classOptions = await listAccessibleClasses(teacher.department.id);
 
   let defaultClassId = 'all';
   if (teacher.role === 'teacher') {
-    const assigned = await listAssignedClassIds(teacher.id);
+    const assigned = await listAssignedClassIds(teacher.id, teacher.department.id);
     defaultClassId = assigned[0] ?? 'all';
   }
 
@@ -51,16 +52,16 @@ export async function getAttendanceInitialContext(): Promise<AttendanceInitialCo
     classOptions,
     defaultClassId,
     defaultDate: thisWeekSundayInKST(),
-    showLateButton: settings.showLateButton,
+    showLateButton: teacher.department.showLateButton,
   };
 }
 
 export type GetAttendanceViewParams = { classId: string; date: string };
 
 export async function getAttendanceView(params: GetAttendanceViewParams): Promise<AttendanceViewRow[]> {
-  await requireTeacher();
+  const teacher = await requireTeacher();
 
-  const students = await listActiveStudents(params.classId);
+  const students = await listActiveStudents(params.classId, teacher.department, params.date);
   if (students.length === 0) return [];
 
   const records = await listAttendanceForDate(
@@ -76,7 +77,7 @@ export async function getAttendanceView(params: GetAttendanceViewParams): Promis
       studentName: s.name,
       classId: s.classId,
       className: s.className,
-      grade: s.grade,
+      gradeLabel: s.gradeLabel,
       status: record?.status ?? null,
       comment: record?.comment ?? null,
     };
@@ -95,17 +96,17 @@ export type SaveAttendanceStatusParams = {
 export async function saveAttendanceStatus(params: SaveAttendanceStatusParams): Promise<SaveResult> {
   const teacher = await requireTeacher();
   try {
+    const [target] = await withCurrentClasses(teacher, [params]);
     await upsertAttendance({
-      studentId: params.studentId,
-      classId: params.classId,
+      studentId: target.studentId,
+      classId: target.classId,
       date: params.date,
       status: params.status,
       teacherId: teacher.id,
     });
     return { ok: true };
   } catch (e) {
-    console.error('출석 상태 저장 실패:', e);
-    return { ok: false, error: '저장에 실패했습니다. 다시 시도해 주세요.' };
+    return toFailure('출석 상태 저장 실패', e, '저장에 실패했습니다. 다시 시도해 주세요.');
   }
 }
 
@@ -120,17 +121,17 @@ export async function saveAttendanceComment(params: SaveAttendanceCommentParams)
   const teacher = await requireTeacher();
   try {
     const trimmed = params.comment.trim();
+    const [target] = await withCurrentClasses(teacher, [params]);
     await upsertAttendance({
-      studentId: params.studentId,
-      classId: params.classId,
+      studentId: target.studentId,
+      classId: target.classId,
       date: params.date,
       comment: trimmed === '' ? null : trimmed,
       teacherId: teacher.id,
     });
     return { ok: true };
   } catch (e) {
-    console.error('코멘트 저장 실패:', e);
-    return { ok: false, error: '저장에 실패했습니다. 다시 시도해 주세요.' };
+    return toFailure('코멘트 저장 실패', e, '저장에 실패했습니다. 다시 시도해 주세요.');
   }
 }
 
@@ -143,11 +144,11 @@ export type SaveAttendanceBatchParams = { date: string; entries: AttendanceBatch
 export async function saveAttendanceBatch(params: SaveAttendanceBatchParams): Promise<SaveResult> {
   const teacher = await requireTeacher();
   try {
-    await upsertAttendanceBatch({ date: params.date, entries: params.entries, teacherId: teacher.id });
+    const entries = await withCurrentClasses(teacher, params.entries);
+    await upsertAttendanceBatch({ date: params.date, entries, teacherId: teacher.id });
     return { ok: true };
   } catch (e) {
-    console.error('출석 일괄 저장 실패:', e);
-    return { ok: false, error: '저장에 실패했습니다. 다시 시도해 주세요.' };
+    return toFailure('출석 일괄 저장 실패', e, '저장에 실패했습니다. 다시 시도해 주세요.');
   }
 }
 
@@ -163,16 +164,14 @@ export type CloseAttendanceParams = {
 export async function closeAttendanceAsAbsent(params: CloseAttendanceParams): Promise<SaveResult> {
   const teacher = await requireTeacher();
   try {
-    await upsertAttendanceBatch({ date: params.date, entries: params.entries, teacherId: teacher.id });
-    await insertMissingAttendance({
-      date: params.date,
-      students: params.students,
-      status: '결석',
-      teacherId: teacher.id,
-    });
+    const [entries, students] = await Promise.all([
+      withCurrentClasses(teacher, params.entries),
+      withCurrentClasses(teacher, params.students),
+    ]);
+    await upsertAttendanceBatch({ date: params.date, entries, teacherId: teacher.id });
+    await insertMissingAttendance({ date: params.date, students, status: '결석', teacherId: teacher.id });
     return { ok: true };
   } catch (e) {
-    console.error('출석 종료 일괄 저장 실패:', e);
-    return { ok: false, error: '출석 종료 처리에 실패했습니다. 다시 시도해 주세요.' };
+    return toFailure('출석 종료 일괄 저장 실패', e, '출석 종료 처리에 실패했습니다. 다시 시도해 주세요.');
   }
 }

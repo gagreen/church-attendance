@@ -3,12 +3,15 @@
 import { useState } from 'react';
 import { Sheet } from '@/components/attendance/Sheet';
 import {
-  cancelInvite,
-  inviteTeacher,
-  updateTeacher,
-  type UpdateTeacherParams,
+  addMember,
+  assignMember,
+  linkMember,
+  removePendingMember,
+  updateMember,
+  updatePendingMember,
+  type UpdateMemberParams,
 } from '@/app/actions/teachers';
-import type { ClassAdminRow, TeacherAdminRow, TeacherInviteRow, TeacherRole } from '@/app/actions/settings';
+import type { ClassAdminRow, MemberAdminRow, TeacherRole, UnassignedUser } from '@/app/actions/settings';
 import {
   ClassCheckboxes,
   Field,
@@ -23,65 +26,66 @@ import {
 
 const ROLES: TeacherRole[] = ['teacher', 'admin', 'pastor'];
 
+const badgeClass =
+  'ml-1.5 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300';
+
 function classNames(classIds: string[], classes: ClassAdminRow[]): string {
   const names = classIds.map((id) => classes.find((c) => c.id === id)?.name).filter(Boolean);
   return names.length > 0 ? names.join(', ') : '없음';
 }
 
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' });
+}
+
+// 현재 부서의 소속 교사 + 배정 대기 사용자. 로그인 전(사전 등록) 교사는 이름·이메일 수정과 삭제만 된다.
 export function TeachersTab({
-  teachers,
-  invites,
+  members,
+  unassigned,
   classes,
   currentTeacherId,
   showToast,
 }: {
-  teachers: TeacherAdminRow[];
-  invites: TeacherInviteRow[];
+  members: MemberAdminRow[];
+  unassigned: UnassignedUser[];
   classes: ClassAdminRow[];
   currentTeacherId: string;
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
-  const [inviting, setInviting] = useState(false);
-  const [editing, setEditing] = useState<TeacherAdminRow | null>(null);
+  const [registering, setRegistering] = useState(false);
+  const [editing, setEditing] = useState<MemberAdminRow | null>(null);
+  const [assigning, setAssigning] = useState<{ user: UnassignedUser; mode: 'add' | 'link' } | null>(null);
+  const pendingMembers = members.filter((m) => m.teacherId === null && m.isActive);
 
-  async function toggleActive(teacher: TeacherAdminRow, isActive: boolean) {
-    // 본인을 끄면 곧바로 접근이 막힌다 — 실수 방지용 확인. (마지막 활성 관리자는 DB 트리거가 막는다.)
-    if (teacher.id === currentTeacherId && !isActive) {
-      if (!window.confirm('본인 계정을 비활성화하면 더 이상 이 앱에 접근할 수 없습니다. 계속할까요?')) return;
+  async function toggleActive(member: MemberAdminRow, isActive: boolean) {
+    // 본인 소속을 끄면 이 부서에 곧바로 접근이 막힌다 — 실수 방지용 확인.
+    if (member.teacherId === currentTeacherId && !isActive) {
+      if (!window.confirm('본인 소속을 비활성화하면 이 부서에 더 이상 접근할 수 없습니다. 계속할까요?')) return;
     }
-    await run(() => updateTeacher({ teacherId: teacher.id, isActive }));
-  }
-
-  async function handleCancelInvite(invite: TeacherInviteRow) {
-    const warning =
-      invite.attendanceCount > 0
-        ? `\n\n이 교사의 가입 전 출석 기록 ${invite.attendanceCount}건도 함께 삭제됩니다.`
-        : '';
-    if (!window.confirm(`${invite.email} 초대를 취소할까요?${warning}`)) return;
-    await run(() => cancelInvite({ inviteId: invite.id }));
+    await run(() => updateMember({ memberId: member.memberId, isActive }));
   }
 
   return (
     <>
       <section>
         <SectionHeader
-          title={`교사 (${teachers.length})`}
+          title={`교사 (${members.length})`}
           action={
-            <button type="button" onClick={() => setInviting(true)} className={secondaryButtonClass}>
-              + 새 교사 등록
+            <button type="button" onClick={() => setRegistering(true)} className={secondaryButtonClass}>
+              + 교사 등록
             </button>
           }
         />
-        {teachers.length === 0 ? (
+        {members.length === 0 ? (
           <p className="py-6 text-center text-sm text-zinc-400">등록된 교사가 없습니다.</p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {teachers.map((t) => (
+            {members.map((m) => (
               <li
-                key={t.id}
-                className={`rounded-xl border p-3 ${
-                  t.isActive
+                key={m.memberId}
+                className={`rounded-xl border p-3 ${m.teacherId === null ? 'border-dashed' : ''} ${
+                  m.isActive
                     ? 'border-zinc-200 dark:border-zinc-800'
                     : 'border-zinc-200 bg-zinc-50 opacity-70 dark:border-zinc-800 dark:bg-zinc-900/40'
                 }`}
@@ -89,26 +93,29 @@ export function TeachersTab({
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">
-                      {t.name}
-                      <span className="ml-1.5 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                        {ROLE_LABELS[t.role]}
-                      </span>
-                      {t.id === currentTeacherId && <span className="ml-1.5 text-[11px] text-zinc-400">(나)</span>}
+                      {m.name}
+                      <span className={badgeClass}>{ROLE_LABELS[m.role]}</span>
+                      {m.teacherId === null && <span className={badgeClass}>로그인 전</span>}
+                      {m.teacherId === currentTeacherId && <span className="ml-1.5 text-[11px] text-zinc-400">(나)</span>}
                     </p>
-                    <p className="truncate text-xs text-zinc-500">{t.email}</p>
+                    <p className="truncate text-xs text-zinc-500">{m.email ?? '이메일 없음'}</p>
                   </div>
                   <Toggle
-                    label={`${t.name} 활성`}
-                    checked={t.isActive}
+                    label={`${m.name} 활성`}
+                    checked={m.isActive}
                     disabled={pending}
-                    onChange={(next) => toggleActive(t, next)}
+                    onChange={(next) => toggleActive(m, next)}
                   />
                 </div>
                 <div className="mt-1 flex items-center justify-between gap-2">
                   <p className="min-w-0 truncate text-xs text-zinc-500">
-                    {t.role === 'teacher' ? `담당 반: ${classNames(t.classIds, classes)}` : ' '}
+                    {m.teacherId === null
+                      ? '첫 로그인 때 이 이메일로 자동 연결됩니다'
+                      : m.role === 'teacher'
+                        ? `담당 반: ${classNames(m.classIds, classes)}`
+                        : ' '}
                   </p>
-                  <button type="button" onClick={() => setEditing(t)} className={secondaryButtonClass}>
+                  <button type="button" onClick={() => setEditing(m)} className={secondaryButtonClass}>
                     수정
                   </button>
                 </div>
@@ -118,28 +125,33 @@ export function TeachersTab({
         )}
       </section>
 
-      {invites.length > 0 && (
+      {unassigned.length > 0 && (
         <section className="mt-6">
-          <SectionHeader title={`초대 대기 중 (${invites.length})`} />
+          <SectionHeader title={`배정 대기 (${unassigned.length})`} />
+          <p className="mb-2 text-xs text-zinc-500">로그인했지만 아직 어느 부서에도 배정되지 않은 사람입니다.</p>
           <ul className="flex flex-col gap-2">
-            {invites.map((i) => (
-              <li key={i.id} className="rounded-xl border border-dashed border-zinc-300 p-3 dark:border-zinc-700">
-                <p className="truncate text-sm font-medium">
-                  {i.name}
-                  <span className="ml-1.5 text-xs font-normal text-zinc-500">{ROLE_LABELS[i.role]}</span>
+            {unassigned.map((u) => (
+              <li key={u.id} className="rounded-xl border border-dashed border-zinc-300 p-3 dark:border-zinc-700">
+                <p className="truncate text-sm font-medium">{u.name}</p>
+                <p className="truncate text-xs text-zinc-500">
+                  {u.email} · 로그인 {formatDate(u.createdAt)}
                 </p>
-                <p className="truncate text-xs text-zinc-500">{i.email}</p>
-                <div className="mt-1 flex items-center justify-between gap-2">
-                  <p className="min-w-0 truncate text-xs text-zinc-500">
-                    {i.role === 'teacher' ? `담당: ${classNames(i.classIds, classes)} · ` : ''}아직 로그인 안 함
-                  </p>
+                <div className="mt-2 flex flex-wrap justify-end gap-2">
+                  {pendingMembers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAssigning({ user: u, mode: 'link' })}
+                      className={secondaryButtonClass}
+                    >
+                      로그인 전 교사와 연결
+                    </button>
+                  )}
                   <button
                     type="button"
-                    disabled={pending}
-                    onClick={() => handleCancelInvite(i)}
+                    onClick={() => setAssigning({ user: u, mode: 'add' })}
                     className={secondaryButtonClass}
                   >
-                    초대 취소
+                    이 부서에 추가
                   </button>
                 </div>
               </li>
@@ -148,14 +160,28 @@ export function TeachersTab({
         </section>
       )}
 
-      {inviting && <InviteSheet classes={classes} onClose={() => setInviting(false)} showToast={showToast} />}
-      {editing && (
-        <EditTeacherSheet
-          key={editing.id}
-          teacher={editing}
-          classes={classes}
-          isSelf={editing.id === currentTeacherId}
-          onClose={() => setEditing(null)}
+      {registering && <RegisterSheet onClose={() => setRegistering(false)} showToast={showToast} />}
+      {editing &&
+        (editing.teacherId === null ? (
+          <EditPendingSheet key={editing.memberId} member={editing} onClose={() => setEditing(null)} showToast={showToast} />
+        ) : (
+          <EditMemberSheet
+            key={editing.memberId}
+            member={editing}
+            classes={classes}
+            isSelf={editing.teacherId === currentTeacherId}
+            onClose={() => setEditing(null)}
+            showToast={showToast}
+          />
+        ))}
+      {assigning?.mode === 'add' && (
+        <AddUnassignedSheet user={assigning.user} onClose={() => setAssigning(null)} showToast={showToast} />
+      )}
+      {assigning?.mode === 'link' && (
+        <LinkPendingSheet
+          user={assigning.user}
+          pendingMembers={pendingMembers}
+          onClose={() => setAssigning(null)}
           showToast={showToast}
         />
       )}
@@ -163,74 +189,71 @@ export function TeachersTab({
   );
 }
 
-function InviteSheet({
-  classes,
-  onClose,
-  showToast,
-}: {
-  classes: ClassAdminRow[];
-  onClose: () => void;
-  showToast: (message: string) => void;
-}) {
-  const { pending, run } = useAction(showToast);
-  const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
-  const [role, setRole] = useState<TeacherRole>('teacher');
-  const [classIds, setClassIds] = useState<string[]>([]);
+function RoleSelect({ value, onChange }: { value: TeacherRole; onChange: (role: TeacherRole) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value as TeacherRole)} className={inputClass}>
+      {ROLES.map((r) => (
+        <option key={r} value={r}>
+          {ROLE_LABELS[r]}
+        </option>
+      ))}
+    </select>
+  );
+}
 
-  const canSubmit = email.trim() !== '' && name.trim() !== '' && !pending;
+function RegisterSheet({ onClose, showToast }: { onClose: () => void; showToast: (message: string) => void }) {
+  const { pending, run } = useAction(showToast);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<TeacherRole>('teacher');
+
+  const canSubmit = name.trim() !== '' && !pending;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
-    const ok = await run(() => inviteTeacher({ email, name, role, classIds }));
+    let linked = false;
+    const ok = await run(async () => {
+      const result = await addMember({ name, email, role });
+      if (result.ok) linked = result.linked;
+      return result;
+    });
     if (ok) {
-      showToast('초대했습니다. 해당 구글 계정으로 로그인하면 자동으로 활성화됩니다.');
+      showToast(linked ? '이미 로그인한 사용자라 바로 이 부서에 소속되었습니다.' : '로그인 전 교사로 등록했습니다. 바로 교사 출석 대상이 됩니다.');
       onClose();
     }
   }
 
   return (
-    <Sheet open onClose={onClose} title="새 교사 등록">
+    <Sheet open onClose={onClose} title="교사 등록">
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <Field label="구글 이메일">
-          <input
-            type="email"
-            inputMode="email"
-            autoComplete="off"
-            autoFocus
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="teacher@gmail.com"
-            className={inputClass}
-          />
-        </Field>
         <Field label="이름">
           <input
             type="text"
+            autoFocus
             maxLength={50}
             value={name}
             onChange={(e) => setName(e.target.value)}
             className={inputClass}
           />
         </Field>
-        <Field label="역할">
-          <select value={role} onChange={(e) => setRole(e.target.value as TeacherRole)} className={inputClass}>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABELS[r]}
-              </option>
-            ))}
-          </select>
+        <Field label="구글 이메일 (선택)">
+          <input
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="teacher@gmail.com"
+            className={inputClass}
+          />
         </Field>
-        {role === 'teacher' && (
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-zinc-500">담당 반</span>
-            <ClassCheckboxes classes={classes} selected={classIds} onChange={setClassIds} />
-          </div>
-        )}
+        <Field label="역할">
+          <RoleSelect value={role} onChange={setRole} />
+        </Field>
         <p className="text-xs text-zinc-500">
-          등록하면 초대 대기 상태가 되고, 이 이메일의 구글 계정으로 처음 로그인할 때 교사로 활성화됩니다.
+          이미 로그인한 적 있는 이메일이면 바로 이 부서에 소속됩니다. 아니면 &lsquo;로그인 전&rsquo; 교사로 등록되어 바로 교사
+          출석 대상이 되고, 그 이메일로 처음 로그인할 때 자동으로 연결됩니다. 로그인 전 교사는 교사 역할만 가능합니다.
         </p>
         <button type="submit" disabled={!canSubmit} className={primaryButtonClass}>
           {pending ? '등록 중…' : '등록'}
@@ -240,26 +263,26 @@ function InviteSheet({
   );
 }
 
-function EditTeacherSheet({
-  teacher,
+function EditMemberSheet({
+  member,
   classes,
   isSelf,
   onClose,
   showToast,
 }: {
-  teacher: TeacherAdminRow;
+  member: MemberAdminRow;
   classes: ClassAdminRow[];
   isSelf: boolean;
   onClose: () => void;
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
-  const [role, setRole] = useState<TeacherRole>(teacher.role);
-  const [classIds, setClassIds] = useState<string[]>(teacher.classIds);
+  const [role, setRole] = useState<TeacherRole>(member.role);
+  const [classIds, setClassIds] = useState<string[]>(member.classIds);
 
-  const roleChanged = role !== teacher.role;
+  const roleChanged = role !== member.role;
   const classesChanged =
-    classIds.length !== teacher.classIds.length || classIds.some((id) => !teacher.classIds.includes(id));
+    classIds.length !== member.classIds.length || classIds.some((id) => !member.classIds.includes(id));
   const dirty = roleChanged || (role === 'teacher' && classesChanged);
 
   async function submit(e: React.FormEvent) {
@@ -269,28 +292,22 @@ function EditTeacherSheet({
       if (!window.confirm('본인의 관리자 권한을 내려놓으면 이 화면에 더 이상 접근할 수 없습니다. 계속할까요?')) return;
     }
 
-    const params: UpdateTeacherParams = { teacherId: teacher.id };
+    const params: UpdateMemberParams = { memberId: member.memberId };
     if (roleChanged) params.role = role;
     if (role === 'teacher' && classesChanged) params.classIds = classIds;
 
-    if (await run(() => updateTeacher(params))) onClose();
+    if (await run(() => updateMember(params))) onClose();
   }
 
   return (
     <Sheet open onClose={onClose} title="교사 수정">
       <form onSubmit={submit} className="flex flex-col gap-3">
         <div>
-          <p className="text-sm font-semibold">{teacher.name}</p>
-          <p className="text-xs text-zinc-500">{teacher.email}</p>
+          <p className="text-sm font-semibold">{member.name}</p>
+          <p className="text-xs text-zinc-500">{member.email}</p>
         </div>
         <Field label="역할">
-          <select value={role} onChange={(e) => setRole(e.target.value as TeacherRole)} className={inputClass}>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABELS[r]}
-              </option>
-            ))}
-          </select>
+          <RoleSelect value={role} onChange={setRole} />
         </Field>
         {role === 'teacher' && (
           <div className="flex flex-col gap-1">
@@ -300,6 +317,155 @@ function EditTeacherSheet({
         )}
         <button type="submit" disabled={!dirty || pending} className={primaryButtonClass}>
           {pending ? '저장 중…' : '저장'}
+        </button>
+      </form>
+    </Sheet>
+  );
+}
+
+function EditPendingSheet({
+  member,
+  onClose,
+  showToast,
+}: {
+  member: MemberAdminRow;
+  onClose: () => void;
+  showToast: (message: string) => void;
+}) {
+  const { pending, run } = useAction(showToast);
+  const [name, setName] = useState(member.name);
+  const [email, setEmail] = useState(member.email ?? '');
+
+  const dirty = name.trim() !== member.name || email.trim().toLowerCase() !== (member.email ?? '');
+  const canSubmit = name.trim() !== '' && dirty && !pending;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canSubmit) return;
+    if (await run(() => updatePendingMember({ memberId: member.memberId, name, email }))) onClose();
+  }
+
+  async function remove() {
+    if (!window.confirm(`${member.name} 교사를 삭제할까요?`)) return;
+    if (await run(() => removePendingMember({ memberId: member.memberId }))) onClose();
+  }
+
+  return (
+    <Sheet open onClose={onClose} title="로그인 전 교사 수정">
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <Field label="이름">
+          <input
+            type="text"
+            maxLength={50}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+        <Field label="구글 이메일 (선택)">
+          <input
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+        <p className="text-xs text-zinc-500">로그인 전 교사는 교사 역할로 고정되고 담당 반을 지정할 수 없습니다.</p>
+        <button type="submit" disabled={!canSubmit} className={primaryButtonClass}>
+          {pending ? '저장 중…' : '저장'}
+        </button>
+        {member.attendanceCount > 0 ? (
+          <p className="text-xs text-zinc-500">
+            출석 기록 {member.attendanceCount}건이 있어 삭제할 수 없습니다. 더 이상 출석 대상이 아니면 비활성화해 주세요.
+          </p>
+        ) : (
+          <button type="button" disabled={pending} onClick={remove} className={secondaryButtonClass}>
+            삭제
+          </button>
+        )}
+      </form>
+    </Sheet>
+  );
+}
+
+function AddUnassignedSheet({
+  user,
+  onClose,
+  showToast,
+}: {
+  user: UnassignedUser;
+  onClose: () => void;
+  showToast: (message: string) => void;
+}) {
+  const { pending, run } = useAction(showToast);
+  const [role, setRole] = useState<TeacherRole>('teacher');
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (pending) return;
+    if (await run(() => assignMember({ userId: user.id, role }))) onClose();
+  }
+
+  return (
+    <Sheet open onClose={onClose} title="이 부서에 추가">
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <div>
+          <p className="text-sm font-semibold">{user.name}</p>
+          <p className="text-xs text-zinc-500">{user.email}</p>
+        </div>
+        <Field label="역할">
+          <RoleSelect value={role} onChange={setRole} />
+        </Field>
+        <button type="submit" disabled={pending} className={primaryButtonClass}>
+          {pending ? '추가 중…' : '추가'}
+        </button>
+      </form>
+    </Sheet>
+  );
+}
+
+function LinkPendingSheet({
+  user,
+  pendingMembers,
+  onClose,
+  showToast,
+}: {
+  user: UnassignedUser;
+  pendingMembers: MemberAdminRow[];
+  onClose: () => void;
+  showToast: (message: string) => void;
+}) {
+  const { pending, run } = useAction(showToast);
+  const [memberId, setMemberId] = useState(pendingMembers[0]?.memberId ?? '');
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (pending || memberId === '') return;
+    if (await run(() => linkMember({ memberId, userId: user.id }))) onClose();
+  }
+
+  return (
+    <Sheet open onClose={onClose} title="로그인 전 교사와 연결">
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <div>
+          <p className="text-sm font-semibold">{user.name}</p>
+          <p className="text-xs text-zinc-500">{user.email}</p>
+        </div>
+        <Field label="연결할 로그인 전 교사">
+          <select value={memberId} onChange={(e) => setMemberId(e.target.value)} className={inputClass}>
+            {pendingMembers.map((m) => (
+              <option key={m.memberId} value={m.memberId}>
+                {m.name}
+                {m.email ? ` (${m.email})` : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <p className="text-xs text-zinc-500">연결하면 그동안의 교사 출석 기록이 이 계정으로 그대로 이어집니다.</p>
+        <button type="submit" disabled={pending || memberId === ''} className={primaryButtonClass}>
+          {pending ? '연결 중…' : '연결'}
         </button>
       </form>
     </Sheet>

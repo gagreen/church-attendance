@@ -5,9 +5,9 @@ import { StudentDetailScreen } from '@/components/student-detail/StudentDetailSc
 
 export default async function StudentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const teacher = await requireTeacher();
+  await requireTeacher();
   const detail = await getStudentDetail({ studentId: id });
   if (!detail) notFound();
 
-  return <StudentDetailScreen studentId={id} initialDetail={detail} readOnly={teacher.role === 'pastor'} />;
+  return <StudentDetailScreen studentId={id} initialDetail={detail} />;
 }

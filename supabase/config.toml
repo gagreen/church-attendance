@@ -221,12 +221,14 @@ web3 = 30
 
 [auth.email]
 # Allow/disallow new user signups via email to your project.
+# 로컬 CLI에서는 이 값을 끄면 이메일 로그인 자체가 꺼져 시드 계정 비밀번호 로그인이 막힌다. 그래서 켜 두고,
+# 아래 enable_confirmations로 이메일 가입은 확인 메일을 거쳐야만 확인된 계정이 되게 한다(register_self는 확인된 이메일만 받는다).
 enable_signup = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
-enable_confirmations = false
+enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.

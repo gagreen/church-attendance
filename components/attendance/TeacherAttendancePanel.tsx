@@ -99,21 +99,21 @@ export function TeacherAttendancePanel({
     });
   }, [date, getPendingEntries]);
 
-  function updateRow(key: string, patch: Partial<TeacherAttendanceRow>) {
-    setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  function updateRow(memberId: string, patch: Partial<TeacherAttendanceRow>) {
+    setRows((current) => current.map((r) => (r.memberId === memberId ? { ...r, ...patch } : r)));
   }
 
   function handleStatusChange(row: TeacherAttendanceRow, status: AttendanceStatus) {
-    updateRow(row.key, { status });
-    markDirty(row.key, { target: row.target, status, comment: row.comment });
+    updateRow(row.memberId, { status });
+    markDirty(row.memberId, { memberId: row.memberId, status, comment: row.comment });
   }
 
   function handleCommentCommit(row: TeacherAttendanceRow, comment: string) {
     if (row.status === null) return; // 상태 선택 전에는 코멘트 입력 자체가 막혀 있어 정상 흐름에선 안 옴
     const trimmed = comment.trim();
     const nextComment = trimmed || null;
-    updateRow(row.key, { comment: nextComment });
-    markDirty(row.key, { target: row.target, status: row.status, comment: nextComment });
+    updateRow(row.memberId, { comment: nextComment });
+    markDirty(row.memberId, { memberId: row.memberId, status: row.status, comment: nextComment });
   }
 
   function handleCloseAttendance() {
@@ -126,17 +126,17 @@ export function TeacherAttendancePanel({
     )
       return;
 
-    const missingKeys = new Set(missing.map((r) => r.key));
+    const missingKeys = new Set(missing.map((r) => r.memberId));
     setClosing(true);
     if (missingKeys.size > 0) {
-      setRows((current) => current.map((r) => (missingKeys.has(r.key) ? { ...r, status: '결석' } : r)));
+      setRows((current) => current.map((r) => (missingKeys.has(r.memberId) ? { ...r, status: '결석' } : r)));
     }
     const rollbackMissing = () => {
       if (missingKeys.size === 0) return;
-      setRows((current) => current.map((r) => (missingKeys.has(r.key) ? { ...r, status: null } : r)));
+      setRows((current) => current.map((r) => (missingKeys.has(r.memberId) ? { ...r, status: null } : r)));
     };
 
-    closeTeacherAttendanceAsAbsent({ date, targets: missing.map((r) => r.target), entries })
+    closeTeacherAttendanceAsAbsent({ date, memberIds: missing.map((r) => r.memberId), entries })
       .then((result) => {
         if (result.ok) {
           clearPending();
@@ -226,13 +226,13 @@ export function TeacherAttendancePanel({
           <ul className={`flex flex-col gap-2 ${loadState === 'loading' ? 'opacity-60' : ''}`}>
             {rows.map((row) => (
               <TeacherRow
-                key={row.key}
+                key={row.memberId}
                 row={row}
                 showLateButton={showLateButton}
                 saving={false}
-                dirty={dirtyIds.has(row.key)}
-                commentOpen={commentOpenIds.has(row.key)}
-                onToggleComment={() => toggleComment(row.key)}
+                dirty={dirtyIds.has(row.memberId)}
+                commentOpen={commentOpenIds.has(row.memberId)}
+                onToggleComment={() => toggleComment(row.memberId)}
                 onCommentBlockedTap={() => showToast('상태를 먼저 선택하세요')}
                 onStatusChange={(status) => handleStatusChange(row, status)}
                 onCommentCommit={(comment) => handleCommentCommit(row, comment)}

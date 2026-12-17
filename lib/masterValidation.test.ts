@@ -5,7 +5,8 @@ import {
   normalizeClassIds,
   normalizeEmail,
   normalizeName,
-  parseGrade,
+  isGradeOffset,
+  parseBirthDate,
 } from '@/lib/masterValidation';
 
 const ID_A = '11111111-1111-1111-1111-111111111111';
@@ -42,12 +43,27 @@ describe('normalizeClassIds', () => {
   });
 });
 
-describe('parseGrade', () => {
-  it('미지정은 null, 유효한 학년은 그대로, 그 외는 실패', () => {
-    expect(parseGrade(undefined)).toEqual({ ok: true, grade: null });
-    expect(parseGrade('')).toEqual({ ok: true, grade: null });
-    expect(parseGrade('중2')).toEqual({ ok: true, grade: '중2' });
-    expect(parseGrade('초3')).toEqual({ ok: false });
+describe('parseBirthDate', () => {
+  it('미입력은 null, 오늘까지의 실제 날짜는 그대로, 미래·형식 오류는 실패', () => {
+    expect(parseBirthDate('', '2026-12-18')).toEqual({ ok: true, birthDate: null });
+    expect(parseBirthDate(null, '2026-12-18')).toEqual({ ok: true, birthDate: null });
+    expect(parseBirthDate('2019-03-05', '2026-12-18')).toEqual({ ok: true, birthDate: '2019-03-05' });
+    expect(parseBirthDate('2026-12-18', '2026-12-18')).toEqual({ ok: true, birthDate: '2026-12-18' });
+    expect(parseBirthDate('2026-12-19', '2026-12-18')).toEqual({ ok: false });
+    expect(parseBirthDate('1899-12-31', '2026-12-18')).toEqual({ ok: false });
+    expect(parseBirthDate('2019-02-30', '2026-12-18')).toEqual({ ok: false });
+    expect(parseBirthDate(undefined, '2026-12-18')).toEqual({ ok: false });
+  });
+});
+
+describe('isGradeOffset', () => {
+  it('-3~3 정수만 허용', () => {
+    expect(isGradeOffset(0)).toBe(true);
+    expect(isGradeOffset(-3)).toBe(true);
+    expect(isGradeOffset(3)).toBe(true);
+    expect(isGradeOffset(4)).toBe(false);
+    expect(isGradeOffset(1.5)).toBe(false);
+    expect(isGradeOffset('1')).toBe(false);
   });
 });
 

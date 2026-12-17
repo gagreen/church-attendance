@@ -16,7 +16,7 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]['key'];
 
-// 마스터 관리(교사·학생·반) + 전역 설정. 데이터는 서버 페이지가 내려주고, 각 액션이 revalidatePath('/settings')로
+// 현재 부서의 마스터 관리(교사·학생·반) + 부서 설정. 데이터는 서버 페이지가 내려주고, 각 액션이 revalidatePath('/settings')로
 // 저장 후 이 props를 새로 받아오게 한다(화면이 로컬 사본을 들고 있지 않는다).
 export function SettingsScreen({ data }: { data: MasterManagementData }) {
   const [tab, setTab] = useState<TabKey>('teachers');
@@ -25,6 +25,7 @@ export function SettingsScreen({ data }: { data: MasterManagementData }) {
   return (
     <div className="flex flex-1 flex-col">
       <div className="sticky top-0 z-10 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+        <p className="mx-auto w-full max-w-3xl px-4 pt-2 text-xs text-zinc-500">{data.departmentName} 관리</p>
         <div role="tablist" aria-label="마스터 관리" className="mx-auto flex w-full max-w-3xl gap-1 px-4 py-2">
           {TABS.map((t) => (
             <button
@@ -56,8 +57,8 @@ export function SettingsScreen({ data }: { data: MasterManagementData }) {
         {tab === 'teachers' && (
           <>
             <TeachersTab
-              teachers={data.teachers}
-              invites={data.invites}
+              members={data.members}
+              unassigned={data.unassigned}
               classes={data.classes}
               currentTeacherId={data.currentTeacherId}
               showToast={toast.show}

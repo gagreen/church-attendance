@@ -43,7 +43,7 @@ export const STATUS_STYLE: Record<
 
 const COMMENT_DEBOUNCE_MS = 500;
 
-// 화면에 렌더링할 상태 버튼. `지각` 표시를 끈 경우(app_settings.show_late_button)에도, 이 행이 이미 `지각`으로
+// 화면에 렌더링할 상태 버튼. `지각` 표시를 끈 경우(부서 설정 show_late_button)에도, 이 행이 이미 `지각`으로
 // 저장돼 있으면 선택된 채로 계속 보여준다 — 기존 기록이 사라지거나 미체크처럼 보이면 안 된다.
 // 다른 상태로 바꾸면 그 행에서도 사라진다. 두 화면이 공유하므로 필터링은 여기서 한 번만 한다.
 export function visibleStatuses(showLate: boolean, current: AttendanceStatus | null): AttendanceStatus[] {
@@ -61,7 +61,6 @@ export function AttendanceStatusRow({
   saving,
   dirty,
   commentOpen,
-  readOnly,
   onToggleComment,
   onCommentBlockedTap,
   onStatusChange,
@@ -76,7 +75,6 @@ export function AttendanceStatusRow({
   // 화면 전용). saving(실시간 저장 중)과는 별개 표시라 둘 다 전달되면 saving을 우선한다.
   dirty?: boolean;
   commentOpen: boolean;
-  readOnly: boolean;
   onToggleComment: () => void;
   onCommentBlockedTap: () => void;
   onStatusChange: (status: AttendanceStatus) => void;
@@ -141,8 +139,7 @@ export function AttendanceStatusRow({
               <button
                 key={s}
                 type="button"
-                disabled={readOnly}
-                onClick={readOnly ? undefined : () => handleStatusClick(s)}
+                onClick={() => handleStatusClick(s)}
                 aria-pressed={active}
                 className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-0.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-60 sm:px-1 sm:text-xs ${
                   active ? style.active : style.idle
@@ -194,7 +191,6 @@ export function AttendanceStatusRow({
           <input
             type="text"
             value={draft}
-            disabled={readOnly}
             onChange={(e) => scheduleCommit(e.target.value)}
             onBlur={(e) => commitNow(e.target.value)}
             placeholder="코멘트 (예: 병원 진료로 늦음)"

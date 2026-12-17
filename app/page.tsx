@@ -10,7 +10,7 @@ export default async function Home() {
   return (
     <main className="flex flex-1 flex-col">
       <AppHeader teacher={teacher} current="attendance" />
-      <AttendanceScreen initialContext={initialContext} readOnly={teacher.role === 'pastor'} />
+      <AttendanceScreen initialContext={initialContext} reviewReadOnly={teacher.role === 'pastor'} />
     </main>
   );
 }

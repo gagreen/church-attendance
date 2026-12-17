@@ -11,7 +11,7 @@ function row(overrides: Partial<WeeklyAttendanceRow>): WeeklyAttendanceRow {
     classId: 'c1',
     studentId: 's1',
     studentName: '김학생',
-    grade: '중1',
+    ageRank: 7,
     date: '2026-09-27',
     status: '출석',
     comment: null,
@@ -61,9 +61,9 @@ describe('buildWeeklyOverview', () => {
       classes,
       activeStudentCounts: new Map(),
       attendanceRows: [
-        row({ studentId: 's1', studentName: '김중1', grade: '중1', status: '결석' }),
-        row({ studentId: 's2', studentName: '박고3', grade: '고3', status: '결석' }),
-        row({ studentId: 's3', studentName: '이중1', grade: '중1', status: '결석' }),
+        row({ studentId: 's1', studentName: '김중1', ageRank: 7, status: '결석' }),
+        row({ studentId: 's2', studentName: '박고3', ageRank: 12, status: '결석' }),
+        row({ studentId: 's3', studentName: '이중1', ageRank: 7, status: '결석' }),
       ],
       reviews: new Map(),
     });

@@ -2,11 +2,21 @@
 
 import { useState } from 'react';
 import { Sheet } from '@/components/attendance/Sheet';
-import { createStudent, updateStudent, type CreateStudentParams } from '@/app/actions/students';
+import { createStudent, updateStudent } from '@/app/actions/students';
 import type { ClassAdminRow, StudentAdminRow } from '@/app/actions/settings';
 import { todayInKST } from '@/lib/date';
-import { GRADE_OPTIONS } from '@/lib/gradeOptions';
+import { ageOf, formatGrade, gradeNumberOf } from '@/lib/studentAge';
 import { Field, SectionHeader, Toggle, inputClass, primaryButtonClass, secondaryButtonClass, useAction } from './ui';
+
+const GRADE_OFFSET_OPTIONS = [
+  { value: 3, label: '+3' },
+  { value: 2, label: '+2' },
+  { value: 1, label: '+1 (한 학년 위 · 빠른 년생·조기 입학)' },
+  { value: 0, label: '0 (기본)' },
+  { value: -1, label: '-1 (한 학년 아래 · 유급·유예)' },
+  { value: -2, label: '-2' },
+  { value: -3, label: '-3' },
+];
 
 export function StudentsTab({
   students,
@@ -21,6 +31,7 @@ export function StudentsTab({
   // 'new' = 새 학생 등록, StudentAdminRow = 수정, null = 닫힘
   const [form, setForm] = useState<'new' | StudentAdminRow | null>(null);
   const noActiveClass = !classes.some((c) => c.isActive);
+  const missingBirthDate = students.filter((s) => s.isActive && !s.birthDate).length;
 
   return (
     <>
@@ -36,6 +47,11 @@ export function StudentsTab({
           </button>
         }
       />
+      {missingBirthDate > 0 && (
+        <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+          생년월일 미입력 활성 학생 {missingBirthDate}명 — 수정에서 생년월일을 입력해 주세요.
+        </p>
+      )}
       {students.length === 0 ? (
         <p className="py-6 text-center text-sm text-zinc-400">등록된 학생이 없습니다.</p>
       ) : (
@@ -53,8 +69,9 @@ export function StudentsTab({
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">{s.name}</p>
                   <p className="truncate text-xs text-zinc-500">
-                    {s.className} · {s.grade ?? '학년 미지정'} · 등록 {s.enrolledDate}
+                    {s.className} · {s.gradeLabel ?? '학년 미지정'} · 등록 {s.enrolledDate}
                   </p>
+                  {!s.birthDate && <p className="text-xs text-amber-600 dark:text-amber-400">생년월일 미입력</p>}
                 </div>
                 <div className="flex shrink-0 items-center">
                   <button type="button" onClick={() => setForm(s)} className={secondaryButtonClass}>
@@ -101,14 +118,19 @@ function StudentFormSheet({
   const activeClasses = classes.filter((c) => c.isActive);
   const [name, setName] = useState(target?.name ?? '');
   const [classId, setClassId] = useState(target?.classId ?? activeClasses[0]?.id ?? '');
-  const [grade, setGrade] = useState(target?.grade ?? '');
-  const [enrolledDate, setEnrolledDate] = useState(() => todayInKST());
+  const [birthDate, setBirthDate] = useState(target?.birthDate ?? '');
+  const [gradeOffset, setGradeOffset] = useState(target?.gradeOffset ?? 0);
+  const [today] = useState(() => todayInKST());
+  const [enrolledDate, setEnrolledDate] = useState(today);
 
   // 수정 중인 학생의 현재 반이 비활성이어도 선택지에 남겨서, 반을 건드리지 않고 다른 항목만 저장할 수 있게 한다.
   const classOptions = classes.filter((c) => c.isActive || c.id === target?.classId);
 
   const dirty = target
-    ? name.trim() !== target.name || classId !== target.classId || grade !== (target.grade ?? '')
+    ? name.trim() !== target.name ||
+      classId !== target.classId ||
+      birthDate !== (target.birthDate ?? '') ||
+      gradeOffset !== target.gradeOffset
     : true;
   const canSubmit = name.trim() !== '' && classId !== '' && dirty && !pending;
 
@@ -121,12 +143,14 @@ function StudentFormSheet({
             studentId: target.id,
             name,
             classId,
-            grade: grade === '' ? null : grade,
+            birthDate: birthDate === '' ? null : birthDate,
+            gradeOffset,
           })
         : createStudent({
             name,
             classId,
-            grade: grade === '' ? undefined : (grade as CreateStudentParams['grade']),
+            birthDate: birthDate === '' ? null : birthDate,
+            gradeOffset,
             enrolledDate,
           })
     );
@@ -159,16 +183,31 @@ function StudentFormSheet({
         {target && classId !== target.classId && (
           <p className="-mt-1 text-xs text-zinc-500">반을 옮겨도 과거 출석 기록은 그 당시 반 기준으로 그대로 남습니다.</p>
         )}
-        <Field label="학년">
-          <select value={grade} onChange={(e) => setGrade(e.target.value)} className={inputClass}>
-            <option value="">미지정</option>
-            {GRADE_OPTIONS.map((g) => (
-              <option key={g} value={g}>
-                {g}
+        <Field label="생년월일">
+          <input
+            type="date"
+            max={today}
+            value={birthDate}
+            onChange={(e) => setBirthDate(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+        <Field label="학년 보정">
+          <select value={gradeOffset} onChange={(e) => setGradeOffset(Number(e.target.value))} className={inputClass}>
+            {GRADE_OFFSET_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
               </option>
             ))}
           </select>
         </Field>
+        <p className="-mt-1 text-xs text-zinc-500">
+          {birthDate
+            ? `오늘 기준 ${formatGrade(gradeNumberOf(birthDate, gradeOffset, today))} · ${ageOf(birthDate, today)}세 (매년 1월 첫 주일 진급)`
+            : target && !target.birthDate && target.gradeLabel
+              ? `생년월일 미입력 — 기존 학년(${target.gradeLabel})으로 표시됩니다.`
+              : '생년월일을 입력하면 학년·나이가 자동으로 계산됩니다.'}
+        </p>
         {!target && (
           <Field label="등록일">
             <input

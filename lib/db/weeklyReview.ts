@@ -3,6 +3,8 @@ import type { TablesInsert } from '@/lib/database.types';
 import { UserFacingError, assertAffected } from '@/lib/db/errors';
 import { addDays } from '@/lib/date';
 import type { AttendanceStatus } from '@/lib/db/attendance';
+import type { Department } from '@/lib/db/teachers';
+import { studentAge } from '@/lib/studentAge';
 import { EMPTY_CLASS_REVIEW, type ClassReview, type WeeklyAttendanceRow } from '@/lib/weeklyOverview';
 
 // teachers는 본인·관리자만 select 가능해서(teachers_select_self), 총평 마지막 수정자·답글 작성자 이름은
@@ -108,6 +110,28 @@ export async function upsertClassReview(params: {
 }
 
 // "총평이 비어 있지 않을 때만 답글 가능"은 RLS로 강제되지 않으므로(docs/screens/weekly-review.md RLS 표) 여기서 확인한다.
+// 쓰기 전 대상 확인용: 총평 반의 부서. RLS로 볼 수 없는 총평이면 null.
+export async function findReviewDepartment(reviewId: string): Promise<string | null> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from('class_weekly_reviews')
+    .select('classes!inner(department_id)')
+    .eq('id', reviewId)
+    .maybeSingle();
+  if (error) throw new Error(`class_weekly_reviews 조회 실패: ${error.message}`);
+  return data?.classes.department_id ?? null;
+}
+
+// 답글 작성자. RLS(부모 총평 반 기준 can_view_class)로 볼 수 없는 답글이면 null.
+export async function findReplyAuthor(replyId: string): Promise<string | null> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.from('class_review_replies').select('created_by').eq('id', replyId).maybeSingle();
+  if (error) throw new Error(`class_review_replies 조회 실패: ${error.message}`);
+  return data?.created_by ?? null;
+}
+
 export async function addReviewReply(params: { reviewId: string; body: string; teacherId: string }): Promise<void> {
   const supabase = await createClient();
 
@@ -137,9 +161,13 @@ export async function deleteReviewReply(replyId: string): Promise<void> {
   assertAffected(data, 'class_review_replies 삭제');
 }
 
-// 그 주(일~토) 범위, 주어진 반들의 attendance 원본 행 + 학생 이름/학년. 기준은 attendance.class_id
+// 그 주(일~토) 범위, 주어진 반들의 attendance 원본 행 + 학생 이름/정렬 rank(그 주 기준). 기준은 attendance.class_id
 // (기록 당시 반) — 주별 뷰도 월별 통계와 같은 반 이동 처리 원칙을 따른다.
-export async function listWeeklyAttendance(weekStart: string, classIds: string[]): Promise<WeeklyAttendanceRow[]> {
+export async function listWeeklyAttendance(
+  weekStart: string,
+  classIds: string[],
+  department: Department
+): Promise<WeeklyAttendanceRow[]> {
   if (classIds.length === 0) return [];
   const supabase = await createClient();
   const weekEnd = addDays(weekStart, 6);
@@ -156,7 +184,7 @@ export async function listWeeklyAttendance(weekStart: string, classIds: string[]
   const studentIds = [...new Set(rows.map((r) => r.student_id))];
   const { data: students, error: studentsError } = await supabase
     .from('students')
-    .select('id, name, grade')
+    .select('id, name, grade, birth_date, grade_offset')
     .in('id', studentIds);
   if (studentsError) throw new Error(`students 조회 실패: ${studentsError.message}`);
 
@@ -168,7 +196,13 @@ export async function listWeeklyAttendance(weekStart: string, classIds: string[]
       classId: r.class_id,
       studentId: r.student_id,
       studentName: student?.name ?? '알 수 없음',
-      grade: student?.grade ?? null,
+      ageRank: student
+        ? studentAge(
+            { birthDate: student.birth_date, gradeOffset: student.grade_offset, legacyGrade: student.grade },
+            department.ageDisplay,
+            weekStart
+          ).rank
+        : null,
       date: r.date,
       status: r.status as AttendanceStatus,
       comment: r.comment,

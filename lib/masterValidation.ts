@@ -1,6 +1,5 @@
 // 마스터 관리 화면(Server Action) 공용 입력 검증. 클라이언트에서 온 값은 신뢰하지 않으므로 서버에서도 항상 다시 검사한다.
 import { isValidDate } from '@/lib/date';
-import { isGrade, type Grade } from '@/lib/gradeOptions';
 import type { TeacherRole } from '@/lib/db/teachers';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,12 +41,23 @@ export function normalizeClassIds(value: unknown): string[] | null {
   return [...new Set(value)];
 }
 
-// grade는 "미지정"(undefined/null/빈 문자열)과 "잘못된 값"을 구분해야 한다.
-// 반환: { ok: true, grade } (grade는 null 가능) 또는 { ok: false }.
-export function parseGrade(value: unknown): { ok: true; grade: Grade | null } | { ok: false } {
-  if (value === undefined || value === null || value === '') return { ok: true, grade: null };
-  if (typeof value === 'string' && isGrade(value)) return { ok: true, grade: value };
-  return { ok: false };
+// 생년월일은 "미입력"(null/빈 문자열)과 "잘못된 값"을 구분해야 한다. 미래 날짜·1900년 이전은 거부한다(DB check와 같은 범위).
+// 반환: { ok: true, birthDate } (birthDate는 null 가능) 또는 { ok: false }.
+export function parseBirthDate(
+  value: unknown,
+  today: string
+): { ok: true; birthDate: string | null } | { ok: false } {
+  if (value === null || value === '') return { ok: true, birthDate: null };
+  if (typeof value !== 'string' || !isValidDate(value)) return { ok: false };
+  if (value < '1900-01-01' || value > today) return { ok: false };
+  return { ok: true, birthDate: value };
+}
+
+export const GRADE_OFFSET_MIN = -3;
+export const GRADE_OFFSET_MAX = 3;
+
+export function isGradeOffset(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= GRADE_OFFSET_MIN && (value as number) <= GRADE_OFFSET_MAX;
 }
 
 export function isValidEnrolledDate(value: unknown): value is string {

@@ -18,11 +18,9 @@ type LoadState = 'loading' | 'ready' | 'error';
 export function StudentDetailScreen({
   studentId,
   initialDetail,
-  readOnly,
 }: {
   studentId: string;
   initialDetail: StudentDetailResult;
-  readOnly: boolean;
 }) {
   const [detail, setDetail] = useState(initialDetail);
   const [year, setYear] = useState(initialDetail.availableYears[0]);
@@ -189,7 +187,7 @@ export function StudentDetailScreen({
               )}
             </p>
             <p className="text-xs text-zinc-500">
-              {detail.student.grade ?? '미지정'} · {detail.student.className}
+              {detail.student.gradeLabel ?? '미지정'} · {detail.student.className}
             </p>
           </div>
         </div>
@@ -198,29 +196,27 @@ export function StudentDetailScreen({
       <section className="mx-auto w-full max-w-3xl border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <h2 className="mb-2 text-sm font-semibold">프로필 메모</h2>
 
-        {!readOnly && (
-          <div className="mb-3 flex gap-2">
-            <input
-              type="text"
-              value={noteDraft}
-              onChange={(e) => setNoteDraft(e.target.value)}
-              onKeyDown={(e) => {
-                // 한글 등 IME 조합 중 Enter는 조합 확정용이라 제출로 취급하지 않는다(확정 시 keydown이 한 번 더 발생함).
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleAddNote();
-              }}
-              placeholder="새 메모 추가..."
-              className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-            />
-            <button
-              type="button"
-              onClick={handleAddNote}
-              disabled={noteSaving || noteDraft.trim() === ''}
-              className="shrink-0 rounded-lg bg-sky-700 px-3 py-2 text-sm font-medium text-white/95 transition hover:bg-sky-800 dark:bg-sky-800 dark:text-sky-50 dark:hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              등록
-            </button>
-          </div>
-        )}
+        <div className="mb-3 flex gap-2">
+          <input
+            type="text"
+            value={noteDraft}
+            onChange={(e) => setNoteDraft(e.target.value)}
+            onKeyDown={(e) => {
+              // 한글 등 IME 조합 중 Enter는 조합 확정용이라 제출로 취급하지 않는다(확정 시 keydown이 한 번 더 발생함).
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleAddNote();
+            }}
+            placeholder="새 메모 추가..."
+            className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+          />
+          <button
+            type="button"
+            onClick={handleAddNote}
+            disabled={noteSaving || noteDraft.trim() === ''}
+            className="shrink-0 rounded-lg bg-sky-700 px-3 py-2 text-sm font-medium text-white/95 transition hover:bg-sky-800 dark:bg-sky-800 dark:text-sky-50 dark:hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            등록
+          </button>
+        </div>
 
         {detail.notes.length === 0 ? (
           <p className="text-sm text-zinc-400">등록된 메모가 없습니다.</p>
@@ -234,16 +230,14 @@ export function StudentDetailScreen({
                   </p>
                   <p className="whitespace-pre-wrap break-words">{n.note}</p>
                 </div>
-                {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteNote(n.id)}
-                    disabled={deletingNoteIds.has(n.id)}
-                    className="shrink-0 rounded-lg px-2 py-1 text-xs text-zinc-500 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
-                  >
-                    {deletingNoteIds.has(n.id) ? '삭제 중…' : '삭제'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => handleDeleteNote(n.id)}
+                  disabled={deletingNoteIds.has(n.id)}
+                  className="shrink-0 rounded-lg px-2 py-1 text-xs text-zinc-500 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
+                >
+                  {deletingNoteIds.has(n.id) ? '삭제 중…' : '삭제'}
+                </button>
               </li>
             ))}
           </ul>
@@ -303,7 +297,6 @@ export function StudentDetailScreen({
                 comment={row.comment}
                 saving={savingDates.has(row.date)}
                 commentOpen={commentOpenDates.has(row.date)}
-                readOnly={readOnly}
                 onToggleComment={() => toggleComment(row.date)}
                 onCommentBlockedTap={() => showToast('상태를 먼저 선택하세요')}
                 onStatusChange={(status) => handleStatusChange(row, status)}

@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
-  }
   graphql_public: {
     Tables: {
       [_ in never]: never
@@ -39,38 +34,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      app_settings: {
-        Row: {
-          id: boolean
-          show_late_button: boolean
-          teachers_can_view_all: boolean
-          updated_at: string
-          updated_by: string | null
-        }
-        Insert: {
-          id?: boolean
-          show_late_button?: boolean
-          teachers_can_view_all?: boolean
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Update: {
-          id?: boolean
-          show_late_button?: boolean
-          teachers_can_view_all?: boolean
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "app_settings_updated_by_fkey"
-            columns: ["updated_by"]
-            isOneToOne: false
-            referencedRelation: "teachers"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       attendance: {
         Row: {
           class_id: string
@@ -236,23 +199,81 @@ export type Database = {
       classes: {
         Row: {
           created_at: string
+          department_id: string
           id: string
           is_active: boolean
           name: string
         }
         Insert: {
           created_at?: string
+          department_id: string
           id?: string
           is_active?: boolean
           name: string
         }
         Update: {
           created_at?: string
+          department_id?: string
           id?: string
           is_active?: boolean
           name?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "classes_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      departments: {
+        Row: {
+          age_display: string
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          show_late_button: boolean
+          sort_order: number
+          teachers_can_view_all: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          age_display?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          show_late_button?: boolean
+          sort_order?: number
+          teachers_can_view_all?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          age_display?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          show_late_button?: boolean
+          sort_order?: number
+          teachers_can_view_all?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "departments_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "teachers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       student_notes: {
         Row: {
@@ -295,28 +316,34 @@ export type Database = {
       }
       students: {
         Row: {
+          birth_date: string | null
           class_id: string
           created_at: string
           enrolled_date: string
           grade: string | null
+          grade_offset: number
           id: string
           is_active: boolean
           name: string
         }
         Insert: {
+          birth_date?: string | null
           class_id: string
           created_at?: string
           enrolled_date?: string
           grade?: string | null
+          grade_offset?: number
           id?: string
           is_active?: boolean
           name: string
         }
         Update: {
+          birth_date?: string | null
           class_id?: string
           created_at?: string
           enrolled_date?: string
           grade?: string | null
+          grade_offset?: number
           id?: string
           is_active?: boolean
           name?: string
@@ -336,46 +363,36 @@ export type Database = {
           comment: string | null
           date: string
           id: string
-          invite_id: string | null
           last_modified_at: string
           last_modified_by: string
+          member_id: string
           recorded_at: string
           recorded_by: string
           status: string
-          teacher_id: string | null
         }
         Insert: {
           comment?: string | null
           date: string
           id?: string
-          invite_id?: string | null
           last_modified_at?: string
           last_modified_by: string
+          member_id: string
           recorded_at?: string
           recorded_by: string
           status: string
-          teacher_id?: string | null
         }
         Update: {
           comment?: string | null
           date?: string
           id?: string
-          invite_id?: string | null
           last_modified_at?: string
           last_modified_by?: string
+          member_id?: string
           recorded_at?: string
           recorded_by?: string
           status?: string
-          teacher_id?: string | null
         }
         Relationships: [
-          {
-            foreignKeyName: "teacher_attendance_invite_id_fkey"
-            columns: ["invite_id"]
-            isOneToOne: false
-            referencedRelation: "teacher_invites"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "teacher_attendance_last_modified_by_fkey"
             columns: ["last_modified_by"]
@@ -384,15 +401,15 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "teacher_attendance_recorded_by_fkey"
-            columns: ["recorded_by"]
+            foreignKeyName: "teacher_attendance_member_id_fkey"
+            columns: ["member_id"]
             isOneToOne: false
-            referencedRelation: "teachers"
+            referencedRelation: "teacher_departments"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "teacher_attendance_teacher_id_fkey"
-            columns: ["teacher_id"]
+            foreignKeyName: "teacher_attendance_recorded_by_fkey"
+            columns: ["recorded_by"]
             isOneToOne: false
             referencedRelation: "teachers"
             referencedColumns: ["id"]
@@ -429,65 +446,48 @@ export type Database = {
           },
         ]
       }
-      teacher_invite_classes: {
+      teacher_departments: {
         Row: {
-          class_id: string
-          invite_id: string
-        }
-        Insert: {
-          class_id: string
-          invite_id: string
-        }
-        Update: {
-          class_id?: string
-          invite_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "teacher_invite_classes_class_id_fkey"
-            columns: ["class_id"]
-            isOneToOne: false
-            referencedRelation: "classes"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "teacher_invite_classes_invite_id_fkey"
-            columns: ["invite_id"]
-            isOneToOne: false
-            referencedRelation: "teacher_invites"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      teacher_invites: {
-        Row: {
-          email: string
+          created_at: string
+          department_id: string
+          email: string | null
           id: string
-          invited_at: string
-          invited_by: string
+          is_active: boolean
           name: string
           role: string
+          teacher_id: string | null
         }
         Insert: {
-          email: string
+          created_at?: string
+          department_id: string
+          email?: string | null
           id?: string
-          invited_at?: string
-          invited_by: string
+          is_active?: boolean
           name: string
           role: string
+          teacher_id?: string | null
         }
         Update: {
-          email?: string
+          created_at?: string
+          department_id?: string
+          email?: string | null
           id?: string
-          invited_at?: string
-          invited_by?: string
+          is_active?: boolean
           name?: string
           role?: string
+          teacher_id?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "teacher_invites_invited_by_fkey"
-            columns: ["invited_by"]
+            foreignKeyName: "teacher_departments_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_departments_teacher_id_fkey"
+            columns: ["teacher_id"]
             isOneToOne: false
             referencedRelation: "teachers"
             referencedColumns: ["id"]
@@ -500,24 +500,24 @@ export type Database = {
           email: string
           id: string
           is_active: boolean
+          is_church_admin: boolean
           name: string
-          role: string
         }
         Insert: {
           created_at?: string
           email: string
           id: string
           is_active?: boolean
+          is_church_admin?: boolean
           name: string
-          role: string
         }
         Update: {
           created_at?: string
           email?: string
           id?: string
           is_active?: boolean
+          is_church_admin?: boolean
           name?: string
-          role?: string
         }
         Relationships: []
       }
@@ -526,8 +526,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_department_member: {
+        Args: {
+          p_department_id: string
+          p_email: string
+          p_name: string
+          p_role: string
+        }
+        Returns: string
+      }
+      assign_unassigned_user: {
+        Args: { p_department_id: string; p_role: string; p_user_id: string }
+        Returns: undefined
+      }
       attendance_trend: {
-        Args: { p_from: string; p_to: string; p_unit: string }
+        Args: {
+          p_department_id: string
+          p_from: string
+          p_to: string
+          p_unit: string
+        }
         Returns: {
           absent_count: number
           active_students: number
@@ -543,9 +561,9 @@ export type Database = {
         }[]
       }
       can_access_class: { Args: { target_class_id: string }; Returns: boolean }
-      claim_teacher_invite: { Args: never; Returns: boolean }
+      can_view_class: { Args: { target_class_id: string }; Returns: boolean }
       class_month_stats: {
-        Args: { p_month: string }
+        Args: { p_department_id: string; p_month: string }
         Returns: {
           absent_count: number
           class_id: string
@@ -558,19 +576,14 @@ export type Database = {
           worship_count: number
         }[]
       }
-      current_role_name: { Args: never; Returns: string }
-      is_admin: { Args: never; Returns: boolean }
-      is_attendance_invite: {
-        Args: { target_invite_id: string }
-        Returns: boolean
+      dept_role: { Args: { p_department_id: string }; Returns: string }
+      is_church_admin: { Args: never; Returns: boolean }
+      link_pending_member: {
+        Args: { p_member_id: string; p_user_id: string }
+        Returns: undefined
       }
-      is_attendance_teacher: {
-        Args: { target_teacher_id: string }
-        Returns: boolean
-      }
-      is_pastor: { Args: never; Returns: boolean }
       list_attendance_teachers: {
-        Args: never
+        Args: { p_department_id: string }
         Returns: {
           class_names: string[]
           id: string
@@ -585,11 +598,23 @@ export type Database = {
           name: string
         }[]
       }
+      list_unassigned_users: {
+        Args: never
+        Returns: {
+          created_at: string
+          email: string
+          id: string
+          name: string
+        }[]
+      }
+      register_self: { Args: never; Returns: undefined }
       student_month_stats: {
-        Args: { p_class_id: string; p_month: string }
+        Args: { p_class_id: string; p_department_id: string; p_month: string }
         Returns: {
           absent_count: number
+          birth_date: string
           grade: string
+          grade_offset: number
           late_count: number
           present_count: number
           present_rate: number

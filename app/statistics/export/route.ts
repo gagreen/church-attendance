@@ -15,7 +15,7 @@ function errorResponse(message: string, status: number) {
 export async function GET(request: NextRequest) {
   const access = await getAccess();
   if (access.status === 'unauthenticated') return errorResponse('로그인이 필요합니다.', 401);
-  if (access.status === 'forbidden') return errorResponse('접근 권한이 없습니다.', 403);
+  if (access.status !== 'ok') return errorResponse('접근 권한이 없습니다.', 403);
 
   const params = parseStatisticsParams(
     request.nextUrl.searchParams.get('classId'),
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
   if (!params) return errorResponse('잘못된 통계 조회 조건입니다.', 400);
 
   try {
-    const result = await getClassStatisticsResult(params.classId, params.month);
+    const result = await getClassStatisticsResult(params.classId, params.month, access.teacher.department);
     // result.classes는 접근 가능한 전체 반이라 선택한 반 이름도 여기서 찾을 수 있다.
     const selectedClassName =
       params.classId === 'all' ? null : (result.classes.find((c) => c.classId === params.classId)?.className ?? null);

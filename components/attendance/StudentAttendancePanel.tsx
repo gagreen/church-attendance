@@ -26,13 +26,13 @@ const FLUSH_BEACON_URL = '/api/attendance/flush';
 // 숨기거나 닫음(sendBeacon), ③ "출석 종료" 버튼, 세 시점에만 서버로 흘려보낸다.
 export function StudentAttendancePanel({
   initialContext,
-  readOnly,
+  reviewReadOnly,
   classId,
   date,
   header,
 }: {
   initialContext: AttendanceInitialContext;
-  readOnly: boolean;
+  reviewReadOnly: boolean;
   classId: string;
   date: string;
   header: ReactNode;
@@ -198,16 +198,14 @@ export function StudentAttendancePanel({
               <span className="text-amber-600 dark:text-amber-400"> · 저장 대기 {dirtyIds.size}</span>
             )}
           </span>
-          {!readOnly && (
-            <button
-              type="button"
-              onClick={handleCloseAttendance}
-              disabled={closing || loadState !== 'ready' || (!rows.some((r) => r.status === null) && dirtyIds.size === 0)}
-              className="shrink-0 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            >
-              {closing ? '처리 중…' : '출석 종료'}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleCloseAttendance}
+            disabled={closing || loadState !== 'ready' || (!rows.some((r) => r.status === null) && dirtyIds.size === 0)}
+            className="shrink-0 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            {closing ? '처리 중…' : '출석 종료'}
+          </button>
         </div>
       </div>
 
@@ -248,7 +246,6 @@ export function StudentAttendancePanel({
                 saving={false}
                 dirty={dirtyIds.has(row.studentId)}
                 commentOpen={commentOpenIds.has(row.studentId)}
-                readOnly={readOnly}
                 onToggleComment={() => toggleComment(row.studentId)}
                 onCommentBlockedTap={() => showToast('상태를 먼저 선택하세요')}
                 onStatusChange={(status) => handleStatusChange(row, status)}
@@ -264,7 +261,7 @@ export function StudentAttendancePanel({
             classId={classId}
             className={initialContext.classOptions.find((c) => c.id === classId)?.name ?? ''}
             date={date}
-            readOnly={readOnly}
+            readOnly={reviewReadOnly}
           />
         )}
       </div>

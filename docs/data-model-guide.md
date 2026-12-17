@@ -16,30 +16,63 @@
 3. Authentication → URL Configuration에 로컬(`http://localhost:3000`)과 프로덕션(Vercel 도메인) 리디렉션 URL을 모두 추가.
 4. Database → Extensions에서 `pgcrypto`(uuid 생성용) 활성화 확인 — Supabase는 기본으로 켜져 있는 경우가 많지만 확인 필요.
 5. 로컬에서 `supabase init` → `supabase link --project-ref <project-ref>` 후, 아래 스키마를 `supabase/migrations/0001_init.sql`로 작성하고 `supabase db push`.
-6. 관리자 계정 1명을 `teachers` 테이블에 `role='admin'`으로 시드(seed) — 처음엔 SQL Editor에서 직접 insert. `teachers.id`가 `auth.users.id`를 참조하므로 그 계정이 Google 로그인을 한 번 시도한 뒤에 `auth.users`에서 id를 가져와 insert한다(예시 SQL: [auth-setup.md](auth-setup.md#3-교사-등록-화이트리스트)).
+6. 최초 교회 관리자 지정 — 본인이 앱에 Google 로그인을 한 번 하면 `register_self()`가 `teachers` 행을 만든다(이때는 소속이 없어 대기 화면). 그다음 SQL Editor에서 `is_church_admin = true`를 1회 설정한다(예시 SQL: [auth-setup.md](auth-setup.md#3-최초-교회-관리자-지정)). 이후 부서 생성·교사 배정은 앱에서 한다.
 
 ## 테이블 스키마
 
+`0012_departments.sql` 적용 후 기준. 부서는 반에 붙고(`classes.department_id`), 학생·출석·메모·총평은 반을 통해 부서가 정해진다. 부서를 직접 갖는 것은 반에 종속되지 않는 교사 소속·교사 출석·부서 설정뿐이다. 설계: [multi-department.md](screens/multi-department.md).
+
 ```sql
--- teachers: 로그인 화이트리스트 + 역할
+-- teachers: 로그인한 사용자(계정). 행이 있다는 것만으로는 아무 권한도 없다 — 권한은 teacher_departments가 준다.
+-- 행은 본인 로그인 때 register_self()로만 생긴다(직접 insert 정책 없음).
 create table teachers (
   id uuid primary key references auth.users(id),
   email text not null unique,
   name text not null,
-  role text not null check (role in ('admin', 'teacher', 'pastor')),
-  is_active boolean not null default true,
+  is_active boolean not null default true,          -- false = 계정 차단(교회 관리자만 변경)
+  is_church_admin boolean not null default false,   -- 교회 관리자: 모든 부서에서 admin, 부서 생성
   created_at timestamptz not null default now()
 );
 
--- classes: 반 마스터
+-- departments: 부서 + 부서별 설정 (0012, 기존 app_settings 대체)
+create table departments (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,                               -- unique index는 lower(btrim(name)) 기준
+  sort_order integer not null default 0,
+  is_active boolean not null default true,
+  age_display text not null default 'grade' check (age_display in ('grade', 'age', 'months')),
+  teachers_can_view_all boolean not null default true,
+  show_late_button boolean not null default true,
+  updated_by uuid references teachers(id),
+  updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+-- teacher_departments: 부서 소속·역할 = 실질적인 화이트리스트 + 교사 출석 대상 명부 (0012)
+create table teacher_departments (
+  id uuid primary key default gen_random_uuid(),    -- 소속 id. 교사 출석이 이 id를 가리킨다
+  department_id uuid not null references departments(id),
+  teacher_id uuid references teachers(id),          -- null = 사전 등록(아직 로그인 안 함)
+  name text not null,                               -- 사전 등록 때 입력한 이름. 연결 후 표시는 teachers.name 우선
+  email text check (email = lower(btrim(email))),   -- 첫 로그인 자동 연결용(선택)
+  role text not null check (role in ('admin', 'teacher', 'pastor')),
+  is_active boolean not null default true,          -- 부서 단위 비활성화(부서 관리자)
+  created_at timestamptz not null default now(),
+  unique (teacher_id, department_id),
+  constraint teacher_departments_pending_role check (teacher_id is not null or role = 'teacher')
+);
+-- unique (department_id, email) where teacher_id is null and email is not null
+
+-- classes: 반 마스터. 반 이름은 부서 안에서 유일(classes_name_key = (department_id, lower(btrim(name))))
 create table classes (
   id uuid primary key default gen_random_uuid(),
   name text not null,
+  department_id uuid not null references departments(id),
   is_active boolean not null default true,
   created_at timestamptz not null default now()
 );
 
--- teacher_classes: 교사 ↔ 반 다대다 매핑
+-- teacher_classes: 교사 ↔ 반 다대다 매핑. 반의 부서에 활성 소속인 사람만 매핑 가능(트리거)
 create table teacher_classes (
   teacher_id uuid not null references teachers(id) on delete cascade,
   class_id uuid not null references classes(id) on delete cascade,
@@ -54,7 +87,9 @@ create table students (
   enrolled_date date not null default current_date,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
-  grade text check (grade in ('중1', '중2', '중3', '고1', '고2', '고3'))
+  grade text check (grade in ('중1', '중2', '중3', '고1', '고2', '고3')), -- 읽기 전용 폴백, 0013에서 삭제 예정
+  birth_date date check (birth_date >= '1900-01-01' and birth_date <= (now() at time zone 'Asia/Seoul')::date),
+  grade_offset smallint not null default 0 check (grade_offset between -3 and 3)
 );
 
 -- attendance: 출석 기록 (1행 = 1명 × 1일)
@@ -81,45 +116,20 @@ create table student_notes (
   created_at timestamptz not null default now()
 );
 
--- 0008_teacher_attendance.sql: 교사 출석 (1행 = 1교사 × 1일). 학생 attendance와 섞지 않는다(통계 오염 방지).
--- 0010: teacher_id는 nullable이 되고 invite_id(teacher_invites 참조, on delete cascade)가 추가된다. 정확히 하나만 채운다.
--- 가입 전 교사 기록은 invite_id로 남고 첫 로그인 때 claim_teacher_invite()가 teacher_id로 옮긴다.
--- class_id는 두지 않는다(교사는 여러 반을 맡을 수 있고 "당시 담당 반"을 남길 실익이 없음).
+-- teacher_attendance: 교사 출석 (1행 = 1소속 × 1일). 학생 attendance와 섞지 않는다(통계 오염 방지).
+-- 대상은 소속 id(member_id) 하나 — 사전 등록 교사도 같은 id라 첫 로그인 후에도 기록이 이어진다(0012).
+-- 부서는 member_id로 정해지므로 department_id를 따로 두지 않는다. 겸임 교사는 부서별로 따로 기록된다.
 create table teacher_attendance (
   id uuid primary key default gen_random_uuid(),
   date date not null,
-  teacher_id uuid not null references teachers(id), -- 출석 대상 교사
+  member_id uuid not null references teacher_departments(id) on delete restrict,
   status text not null check (status in ('출석', '지각', '결석', '공예배')),
   comment text,
   recorded_by uuid not null references teachers(id),
   recorded_at timestamptz not null default now(),
   last_modified_by uuid not null references teachers(id),
   last_modified_at timestamptz not null default now(),
-  unique (date, teacher_id)
-);
-
--- app_settings: 전역 설정 (단일 행. id는 항상 true)
-create table app_settings (
-  id boolean primary key default true check (id),
-  teachers_can_view_all boolean not null default true,
-  show_late_button boolean not null default true, -- 0007: 상태 버튼의 `지각` 표시 여부(표시 전용)
-  updated_by uuid references teachers(id),
-  updated_at timestamptz not null default now()
-);
-
--- 0007_master_management.sql: 아직 로그인하지 않은 신규 교사 초대 대기열 (관리자만 RLS 접근)
-create table teacher_invites (
-  id uuid primary key default gen_random_uuid(),
-  email text not null,            -- unique index는 lower(email) 기준
-  name text not null,
-  role text not null check (role in ('admin', 'teacher', 'pastor')),
-  invited_by uuid not null references teachers(id),
-  invited_at timestamptz not null default now()
-);
-create table teacher_invite_classes (
-  invite_id uuid not null references teacher_invites(id) on delete cascade,
-  class_id uuid not null references classes(id) on delete cascade,
-  primary key (invite_id, class_id)
+  unique (date, member_id)
 );
 
 -- 0009_weekly_review.sql: 반별 주간 총평(반·주당 1건, 공동 작성) + 목사님 답글. docs/screens/weekly-review.md.
@@ -143,133 +153,61 @@ create table class_review_replies (
 );
 ```
 
+`app_settings`(전역 설정)와 `teacher_invites`/`teacher_invite_classes`(초대 대기열)는 0012에서 삭제됐다 — 설정은 `departments`로, 남은 초대는 사전 등록 소속으로 옮겼다.
+
 ### 컬럼 설명이 필요한 부분
 
-- `teachers.role`: `admin`(전체 조회·수정 + 마스터 관리), `teacher`(담당 반, 또는 `app_settings.teachers_can_view_all`이 켜져 있으면 전체 반 조회·수정), `pastor`(목사님 — 전체 조회 전용, 수정 불가. 부서 확대 후 소속 부서 학생의 출석·메모 수정 허용 예정 — [multi-department.md](screens/multi-department.md)). 로그인 화이트리스트가 `teachers` 하나이므로 목사님도 이 테이블에 등록한다.
-- `students.grade`: 중/고등부 학년(`중1`/`중2`/`중3`/`고1`/`고2`/`고3`)을 나타내는 학생 개인 속성이다. `classes`(반)와는 별개 — 반 이름이 곧 학년을 뜻하지 않을 수 있으므로 통계·필터링(예: "고3만 모아보기")에 쓰기 위해 학생마다 직접 갖는다. 기존 행의 값을 알 수 없어 `0003_add_student_grade.sql`에서 nullable로 추가했다 — 마이그레이션 적용 후 관리자가 학생 마스터 화면(또는 SQL)에서 채워 넣어야 한다.
-- `app_settings.teachers_can_view_all`: 전체 교사 일괄 스위치. `true`(기본값)면 모든 교사가 모든 반의 학생·출석·`student_notes`·`attendance.comment`를 조회하고 수정할 수 있다. 관리자가 `false`로 끄면 `teacher_classes`에 매핑된 담당 반만 허용된다. 읽기와 쓰기 권한은 분리하지 않는다. 교사별 개별 설정은 두지 않는다. 판단은 RLS(`can_access_class`)가 한 곳에서 하므로 앱 코드는 스위치 값을 따로 검사하지 않는다(메뉴 노출 여부 등 UI 분기에만 참고).
+- `teacher_departments.role`: 그 부서에서의 역할. `admin`(부서 관리자 — 그 부서의 교사·학생·반·설정 관리), `teacher`(그 부서 `teachers_can_view_all`이 켜져 있으면 부서 전체 반, 꺼져 있으면 `teacher_classes` 담당 반 조회·수정), `pastor`(목사님 — 그 부서 모든 학생의 출석·코멘트·메모 조회·수정, 반·학생 마스터와 총평 본문은 쓰기 불가, 총평 답글 작성). 한 사람이 부서마다 다른 역할로 여러 부서에 속할 수 있다(겸임).
+- `teachers.is_church_admin`: 교회 관리자. 모든 부서에서 `admin`으로 취급되고, 소속이 없어도 앱에 들어올 수 있다(현재 부서 = 정렬상 첫 부서). 활성 교회 관리자는 최소 1명(`teachers_guard_last_church_admin_trigger`, `last_active_church_admin` 예외).
+- `teachers.is_active`: 계정 차단(스팸 계정 숨김 등). 차단되면 소속이 있어도 모든 헬퍼가 권한 없음으로 판단한다. 부서 단위 비활성화는 `teacher_departments.is_active`로 한다(0012 이관 때 기존 비활성 교사는 소속 비활성으로 옮기고 계정은 활성으로 되돌렸다).
+- 사전 등록(`teacher_departments.teacher_id is null`): 부서 관리자가 아직 로그인하지 않은 교사를 이름(+이메일 선택)으로 등록한 행. 즉시 교사 출석 대상이 되지만 권한은 없다. 그 이메일로 첫 로그인하면 `register_self()`가 `teacher_id`를 채워 연결한다. 이메일이 없거나 다른 이메일로 로그인한 경우 `link_pending_member()`로 수동 연결한다. 사전 등록은 `teacher` 역할만 허용한다.
+- 소속을 비활성화해도 `teacher_classes` 매핑은 남긴다. 비활성 소속은 `dept_role`이 권한을 주지 않으므로 매핑이 남아도 접근할 수 없고, 다시 켜면 담당 반이 그대로 돌아온다. 출석 기록이 있는 소속은 지울 수 없다(`teacher_attendance.member_id` on delete restrict) — 비활성화한다.
+- `departments`의 이름·순서·활성 여부는 교회 관리자만 바꾼다(트리거 `church_admin_only`). 비활성 부서의 소속은 아무 권한도 없고(`dept_role`), 활성 부서 소속이 없으면 배정 대기로 본다. 교회 관리자 권한은 부서 활성 여부와 무관하다. 부서 관리자는 설정 컬럼(`teachers_can_view_all`·`show_late_button`·`age_display`)만 바꾼다.
+- `departments.teachers_can_view_all`: 부서 단위 일괄 스위치(기존 `app_settings`에서 이동). 판단은 RLS(`can_access_class`)가 한 곳에서 한다. 교사별 개별 설정은 두지 않는다.
+- `students.birth_date`·`grade_offset`: 학년·나이는 저장하지 않고 앱(`lib/studentAge.ts`)이 조회 기준일로 계산한다 — 진급은 매년 1월 첫 주일, 학년 = 학년도 − 출생연도 − 6 + `grade_offset`(+1 = 빠른 년생, −1 = 유급·유예). 표시 방식(학년/나이/개월 수)은 부서 `age_display`가 정한다. `birth_date`가 없으면 기존 `grade`로 폴백 표시한다(`grade`는 읽기 전용, 생년월일 입력이 끝나면 `0013`에서 삭제).
 
 - `attendance` unique `(date, student_id)`: 같은 학생이 같은 날 두 번 기록되는 것을 DB가 막는다. 저장 로직은 "있으면 update, 없으면 insert"가 아니라 `upsert(onConflict: 'date,student_id')`로 짠다 — 두 교사가 동시에 같은 학생·같은 날짜를 저장해도 경합 없이 하나로 수렴한다.
 - `attendance.recorded_by`/`last_modified_by`는 `teachers.id`(uuid, Supabase Auth 사용자 id와 동일)를 참조한다. 화면에 표시할 이름이 필요하면 조인해서 가져온다 — 별도 텍스트 컬럼으로 이름을 중복 저장하지 않는다.
-- `teacher_invites`: `teachers.id`가 `auth.users`를 참조해서 로그인 전에는 `teachers` 행을 만들 수 없으므로 두는 초대 대기열이다. 첫 구글 로그인 때 OAuth 콜백(`lib/auth.ts`의 `completeSignIn`)이 `claim_teacher_invite()`(security definer RPC)를 호출해 이메일이 일치하는 초대를 `teachers`/`teacher_classes`로 옮기고 초대를 지운다. 이미 `teachers`에 있는 사용자(비활성 포함)는 이 함수가 건드리지 않는다.
-- `teachers` 마지막 활성 관리자 보호: `teachers_guard_last_admin_trigger`가 활성 관리자를 0명으로 만드는 `role`/`is_active` 변경을 막는다(`last_active_admin` 예외).
-- `classes.name`은 `lower(btrim(name))` 기준으로 유일하다(`classes_name_key`, 비활성 반 포함).
 - `classes`에는 담당 교사 컬럼을 두지 않는다. "이 반 담당 교사가 누구인지"는 `teacher_classes` 조인으로 구한다.
 - `class_weekly_reviews` 행은 삭제하지 않는다(delete 미부여) — 답글이 FK로 걸려 있어 행이 사라지면 답글이 유실되기 때문이다. 내용을 지우면 빈 문자열(`body = ''`)로 남고, 화면은 이를 "총평 없음"으로 취급한다.
-- 총평 마지막 수정자·답글 작성자 이름은 `list_teacher_names(ids uuid[])`(security definer, 0009)로만 읽는다 — `teachers_select_self`가 본인·관리자만 조회를 허용해서(아래 RLS 정책 참고), 다른 사람이 쓴 총평/답글의 작성자 이름을 일반 교사·목사님이 직접 조인으로 읽을 수 없기 때문이다(`list_attendance_teachers`, 0008과 같은 이유). id/이름만 반환하고 이메일 등은 노출하지 않는다.
+- 총평 마지막 수정자·답글 작성자 이름은 `list_teacher_names(ids uuid[])`(security definer, 활성 소속이 있는 사용자만 호출)로만 읽는다 — `teachers`는 본인·교회 관리자·그 사람이 속한 부서의 관리자만 조회할 수 있기 때문이다. id/이름만 반환한다.
 
 ### 인덱스
 
-`teacher_attendance(teacher_id, date desc)`(교사별 이력, 0008). `attendance(student_id, date desc)`(학생 상세의 출석 이력), `attendance(class_id, date)`(반별 조회), `students(class_id)`(반별 학생 목록·RLS 조인). `unique(date, student_id)`는 `student_id` 단독 조회를 커버하지 못해서 별도로 둔다.
+`teacher_attendance(member_id, date desc)`(소속별 이력), `teacher_departments(teacher_id)`, `classes(department_id)`, `attendance(student_id, date desc)`(학생 상세의 출석 이력), `attendance(class_id, date)`(반별 조회), `students(class_id)`(반별 학생 목록·RLS 조인). `unique(date, student_id)`는 `student_id` 단독 조회를 커버하지 못해서 별도로 둔다.
 
 ## RLS 정책
 
-기본 방침: `teachers.is_active = true`인 사용자만 무언가를 할 수 있다. `role='admin'`은 전체, `role='teacher'`는 `app_settings.teachers_can_view_all`이 켜져 있으면 전체 반, 꺼져 있으면 `teacher_classes`에 매핑된 반만 허용한다(조회·수정 동일). `role='pastor'`는 전체 조회만 가능하고 수정은 못 한다(단 `teacher_attendance`는 0008에서 쓰기를 허용한다). 아래는 `0001_init.sql` + `0002_view_all_and_pastor.sql`을 합친 최종 상태다.
+기본 방침: 권한은 "로그인 여부"가 아니라 **활성 부서 소속**으로 판단한다. 모든 헬퍼가 `teacher_departments`의 활성 소속(로그인해 연결된 행만)과 `teachers.is_active`/`is_church_admin`을 기준으로 하므로, 소속 없는 사용자·차단된 계정은 어떤 행도 읽거나 쓸 수 없다. 최종 정의는 `supabase/migrations/0012_departments.sql`이 단일 소스다.
 
-```sql
-alter table teachers enable row level security;
-alter table classes enable row level security;
-alter table teacher_classes enable row level security;
-alter table students enable row level security;
-alter table attendance enable row level security;
-alter table student_notes enable row level security;
-alter table app_settings enable row level security;
-alter table teacher_attendance enable row level security; -- 0008
+정책에서만 쓰는 조회 헬퍼(`class_dept`·`member_dept`·`is_attendance_member`·`is_account_active`)는 API(PostgREST)에 노출되지 않는 `private` 스키마에 있다. authenticated에 스키마 usage와 실행 권한만 준다.
 
--- 헬퍼는 모두 security definer + search_path 고정: 헬퍼가 teachers를 조회할 때 teachers의 RLS 정책이
--- 다시 헬퍼를 호출해 재귀하는 것을 막는다.
-create or replace function current_role_name() returns text
-language sql stable security definer set search_path = public as $$
-  select role from teachers where id = auth.uid() and is_active
-$$;
+| 헬퍼 (모두 security definer) | 의미 |
+| --- | --- |
+| `is_church_admin()` | 활성 계정 + `is_church_admin` |
+| `dept_role(dept)` | 그 부서에서의 활성 역할. 교회 관리자는 모든 부서에서 `'admin'`, 차단 계정은 항상 null, 사전 등록 행은 권한 없음 |
+| `private.is_account_active()` | 본인 계정이 차단되지 않음. `teacher_departments`·`teacher_classes`의 본인 행 조회 조건(차단되면 본인 소속·담당 반도 안 보인다. `teachers` 본인 행은 차단 안내용으로 계속 보인다) |
+| `private.class_dept(class)` / `private.member_dept(member)` | 반 / 소속의 부서 |
+| `can_access_class(class)` | admin → true, teacher → 그 부서 `teachers_can_view_all` 또는 담당 반, 그 외 false |
+| `can_view_class(class)` | `can_access_class` 또는 그 부서 pastor |
+| `private.is_attendance_member(member)` | 활성 `role='teacher'` 소속(사전 등록 포함, 연결된 계정이 차단됐으면 제외) |
 
-create or replace function is_admin() returns boolean
-language sql stable security definer set search_path = public as $$
-  select coalesce(current_role_name() = 'admin', false)
-$$;
+| 테이블 | 조회 | 쓰기 |
+| --- | --- | --- |
+| `departments` | 그 부서에 역할이 있는 사람 | update: 그 부서 admin(이름·순서·활성은 교회 관리자만) / insert·delete: 교회 관리자 |
+| `teacher_departments` | 본인 행(차단 계정 제외), 그 부서 admin | insert는 함수로만(`add_department_member`). update(`name`·`email`·`role`·`is_active` 컬럼만 GRANT): 그 부서 admin. delete: 그 부서 admin, 사전 등록 행만 |
+| `teachers` | 본인, 교회 관리자, 그 사람이 속한 부서의 admin | insert는 `register_self()`로만, update는 교회 관리자 |
+| `classes` | 그 부서에 역할이 있는 사람 | 그 부서 admin |
+| `teacher_classes` | 본인 행(차단 계정 제외), 반 부서의 admin | 반 부서의 admin |
+| `students` | `can_view_class` | 반 부서의 admin(다른 부서 반으로 옮기려면 두 부서 모두 admin) |
+| `attendance` · `student_notes` | `can_view_class` | `can_view_class`(목사님 쓰기 포함). `attendance`는 트리거(`attendance_keep_student_class`)가 새 행의 `class_id` = 학생의 현재 반을 강제하고, 기존 행의 `student_id`·`class_id`(당시 반)는 바꾸지 않는다 |
+| `teacher_attendance` | 소속 부서에 역할이 있는 사람 | 같음 + 대상이 `is_attendance_member` |
+| `class_weekly_reviews` | `can_view_class` | `can_access_class`(목사님 제외) |
+| `class_review_replies` | 부모 총평 반 기준 `can_view_class` | insert: 본인 명의 + 총평 반 부서의 pastor / delete: 본인 답글 |
 
-create or replace function is_pastor() returns boolean
-language sql stable security definer set search_path = public as $$
-  select coalesce(current_role_name() = 'pastor', false)
-$$;
+함수: `register_self()`(로그인마다 호출 — 본인 계정 행 생성 + 이메일로 사전 등록 연결), `list_unassigned_users()`(부서·교회 관리자만, 활성 소속 없는 사용자의 id·이름·현재 확인된 Auth 이메일·가입 시각), `add_department_member(dept, name, email, role)`(이미 로그인한 이메일이면 연결된 소속 `'linked'`, 아니면 사전 등록 `'pending'`), `link_pending_member(member, user)`(사전 등록을 배정 대기 사용자에게 수동 연결), `assign_unassigned_user(dept, user, role)`(배정 대기 목록에서 고른 사용자를 사용자 id로 추가 — 이메일로 다시 찾지 않는다), `list_attendance_teachers(dept)`(교사 출석 대상 명단 — 소속 id·이름·담당 반·로그인 전 여부만), `list_teacher_names(ids)`(호출자가 볼 수 있는 총평·답글·메모의 작성자 이름만). 연결은 그 시점 `auth.users`의 확인된 이메일(소문자, `email_confirmed_at` not null)과 활성 계정 기준이며, 차단된 계정은 자동·이메일 연결하지 않는다. 마지막 교회 관리자 보호 트리거는 `pg_advisory_xact_lock`으로 동시 해제를 직렬화한다. 통계 함수 `class_month_stats(month, dept)`·`student_month_stats(class, month, dept)`·`attendance_trend(from, to, unit, dept)`는 security invoker라 호출자 RLS가 그대로 적용되고, 반 목록은 부서와 `can_view_class`로 거른다.
 
--- 반 접근(조회·수정 공통). 목사님은 조회 전용이므로 여기서 제외하고 select 정책에서 따로 허용한다.
-create or replace function can_access_class(target_class_id uuid) returns boolean
-language sql stable security definer set search_path = public as $$
-  select case current_role_name()
-    when 'admin' then true
-    when 'teacher' then
-      (select teachers_can_view_all from app_settings)
-      or exists (
-        select 1 from teacher_classes
-        where teacher_id = auth.uid() and class_id = target_class_id
-      )
-    else false
-  end
-$$;
-
--- app_settings: 활성 사용자는 조회, 수정은 관리자만
-create policy app_settings_select on app_settings for select
-  using (current_role_name() is not null);
-create policy app_settings_update on app_settings for update
-  using (is_admin()) with check (is_admin());
-
--- classes: 활성 교사는 전체 조회 가능(반 선택 화면에서 목록은 봐야 함), 쓰기는 관리자만
-create policy classes_select on classes for select
-  using (exists (select 1 from teachers where id = auth.uid() and is_active = true));
-create policy classes_write on classes for all
-  using (is_admin()) with check (is_admin());
-
--- students: 접근 가능한 반의 학생만 조회/수정 (목사님은 전체 조회)
-create policy students_select on students for select
-  using (can_access_class(class_id) or is_pastor());
-create policy students_write on students for all
-  using (can_access_class(class_id)) with check (can_access_class(class_id));
-
--- attendance: 접근 가능한 반의 기록만 조회/입력/수정 (과거 날짜 수정 잠금 없음 — 반 권한만 확인. 목사님은 전체 조회)
-create policy attendance_select on attendance for select
-  using (can_access_class(class_id) or is_pastor());
-create policy attendance_write on attendance for all
-  using (can_access_class(class_id)) with check (can_access_class(class_id));
-
--- student_notes: 학생이 속한 반 기준으로 접근 판단 (목사님은 전체 조회)
-create policy student_notes_select on student_notes for select
-  using (
-    is_pastor()
-    or exists (
-      select 1 from students where students.id = student_notes.student_id
-      and can_access_class(students.class_id)
-    )
-  );
-create policy student_notes_write on student_notes for all
-  using (exists (
-    select 1 from students where students.id = student_notes.student_id
-    and can_access_class(students.class_id)
-  ));
-
--- teacher_attendance (0008): 활성 사용자 전원(교사·관리자·목사님)이 조회·입력·수정. 반에 종속되지 않으므로
--- can_access_class와 무관하다. 대상은 활성 role='teacher'만(관리자·목사님 행 저장 거부).
--- is_attendance_teacher는 security definer: teachers는 본인·관리자만 select 가능해서 RLS 안에서 직접 조회하면
--- 다른 교사가 안 보여 항상 false가 된다. 감사 필드 트리거(teacher_attendance_set_audit_fields)는 0004와 같은 패턴.
-create policy teacher_attendance_select on teacher_attendance for select
-  using (current_role_name() is not null);
-create policy teacher_attendance_write on teacher_attendance for all
-  using (current_role_name() is not null)
-  with check (current_role_name() is not null and is_attendance_teacher(teacher_id));
--- 교사 명단: list_attendance_teachers() (security definer) — 활성 role='teacher'의 id, name, 활성 담당 반 이름만 반환.
-
--- teachers, teacher_classes: 관리자만 관리, 본인 행은 조회 가능(로그인 시 본인 role 확인용)
-create policy teachers_select_self on teachers for select
-  using (id = auth.uid() or is_admin());
-create policy teachers_write on teachers for all
-  using (is_admin()) with check (is_admin());
-create policy teacher_classes_select on teacher_classes for select
-  using (teacher_id = auth.uid() or is_admin());
-create policy teacher_classes_write on teacher_classes for all
-  using (is_admin()) with check (is_admin());
-```
-
-정책을 추가/수정할 때마다 교사·관리자·목사님 계정으로, 그리고 `teachers_can_view_all`을 켠 상태/끈 상태 양쪽에서 실제 조회·쓰기 동작을 확인한다 — RLS는 조건을 하나만 잘못 걸어도 "테이블은 있는데 아무것도 안 보이는" 문제가 조용히 발생한다.
+정책을 추가/수정할 때마다 교사·관리자·목사님·배정 대기 계정으로, 그리고 `teachers_can_view_all`을 켠 상태/끈 상태 양쪽에서 실제 조회·쓰기 동작을 확인한다 — RLS는 조건을 하나만 잘못 걸어도 "테이블은 있는데 아무것도 안 보이는" 문제가 조용히 발생한다. 핵심 케이스는 `supabase/tests/rls.test.sql`에 있다.
 
 ## 마이그레이션 관리
 
@@ -288,5 +226,5 @@ create policy teacher_classes_write on teacher_classes for all
 엑셀 산출물은 화면에 필요한 최소 컬럼만 내려주는 조회 함수와 별개로, 내보내기 전용 쿼리에서는 조인해서 사람이 읽을 수 있는 형태로 만든다.
 
 - **출석 기록 원본 내보내기 (P1)**: `attendance` × `students.name` × `classes.name` × `teachers.name`(recorded_by/last_modified_by) 조인. 컬럼 예시: 날짜, 반 이름, 학생 이름, 상태, 코멘트, 기록자, 최종수정자, 최종수정시각.
-- **통계 리포트 내보내기 (P3)**: 반별/학생별로 `status`를 `group by`해서 월간 집계(출석/지각/결석/공예배 횟수, 출석률)한 결과를 내보낸다. 집계는 Postgres 함수(`class_month_stats`, `student_month_stats` — `0006_statistics_functions.sql`, 출석률 정의는 [statistics.md](screens/statistics.md#출석률-정의-중요--반드시-이-정의를-그대로-구현할-것))로 계산하고(대시보드 추세는 `attendance_trend` — `0011_dashboard_functions.sql`), Next.js는 결과 행을 `exceljs`로 `.xlsx`로 변환하는 역할만 한다 — 통계 로직을 클라이언트나 애플리케이션 코드에 중복 구현하지 않는다.
+- **통계 리포트 내보내기 (P3)**: 반별/학생별로 `status`를 `group by`해서 월간 집계(출석/지각/결석/공예배 횟수, 출석률)한 결과를 내보낸다. 집계는 Postgres 함수(`class_month_stats`, `student_month_stats` — `0006_statistics_functions.sql`, 0012에서 부서 인자 추가, 출석률 정의는 [statistics.md](screens/statistics.md#출석률-정의-중요--반드시-이-정의를-그대로-구현할-것))로 계산하고(대시보드 추세는 `attendance_trend` — `0011_dashboard_functions.sql`), Next.js는 결과 행을 `exceljs`로 `.xlsx`로 변환하는 역할만 한다 — 통계 로직을 클라이언트나 애플리케이션 코드에 중복 구현하지 않는다.
 - 내보내기 Route Handler는 `lib/xlsx.ts`의 공통 헬퍼(행 배열 → `.xlsx` 응답)를 통해서만 파일을 생성한다 — 화면마다 `exceljs` 호출 코드를 따로 짜지 않는다.

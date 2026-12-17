@@ -11,7 +11,6 @@ export function StudentRow({
   saving,
   dirty,
   commentOpen,
-  readOnly,
   onToggleComment,
   onCommentBlockedTap,
   onStatusChange,
@@ -23,7 +22,6 @@ export function StudentRow({
   saving: boolean;
   dirty?: boolean;
   commentOpen: boolean;
-  readOnly: boolean;
   onToggleComment: () => void;
   onCommentBlockedTap: () => void;
   onStatusChange: (status: AttendanceStatus) => void;
@@ -34,7 +32,7 @@ export function StudentRow({
       leading={
         <div className="w-16 shrink-0 sm:w-40">
           <p className="truncate text-xs text-zinc-400">
-            {row.grade ?? '미지정'}
+            {row.gradeLabel ?? '미지정'}
             {showClassTag ? ` · ${row.className}` : ''}
           </p>
           <Link
@@ -51,7 +49,6 @@ export function StudentRow({
       saving={saving}
       dirty={dirty}
       commentOpen={commentOpen}
-      readOnly={readOnly}
       onToggleComment={onToggleComment}
       onCommentBlockedTap={onCommentBlockedTap}
       onStatusChange={onStatusChange}

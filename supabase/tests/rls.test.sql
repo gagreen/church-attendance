@@ -1,61 +1,73 @@
 -- 역할별 RLS 기대값 검증 (pgTAP). 실행: `supabase test db` — 로컬 DB 전용, 시드(supabase/seed.sql) 적용 상태를 전제한다.
 -- 전체를 한 트랜잭션으로 돌리고 rollback하므로 시드 데이터는 바뀌지 않는다.
 --
--- 시드 계정 auth uid
---   관리자          11111111-1111-1111-1111-111111111101
---   김교사(1·2반)   11111111-1111-1111-1111-111111111102
---   이교사(3·4반)   11111111-1111-1111-1111-111111111103
---   박교사(5·6반)   11111111-1111-1111-1111-111111111104
---   최목사          11111111-1111-1111-1111-111111111105
+-- 시드 계정 auth uid / 소속 id
+--   관리자   ...101  교회 관리자, 청소년부 admin(소속 ...401)
+--   김교사   ...102  청소년부 teacher 1·2반(...402) + 초등부 teacher 사랑반(...412)
+--   이교사   ...103  청소년부 teacher 3·4반(...403)
+--   박교사   ...104  청소년부 teacher 5·6반(...404)
+--   최목사   ...105  청소년부 pastor(...405)
+--   정부장   ...106  초등부 admin(...416)
+--   신규     ...107  배정 대기(소속 없음)
+--   한교사   ...108  teachers 행 없음. 청소년부 사전 등록(...408, pending@example.com)
+--   강교사   (계정 없음) 초등부 사전 등록(...419, 이메일 없음)
+-- 학생: 청소년부 20명(1·2반 4명씩, 3~6반 3명씩), 초등부 5명(사랑반 3명, 믿음반 2명)
 -- 사용자 전환: set local role authenticated + request.jwt.claims(sub). 되돌릴 때는 reset role(postgres).
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(104);
 
--- 픽스처(postgres 권한): 학생 20명 전원의 출석 1건씩, 1반 주간 총평 1건
+-- 픽스처(postgres 권한): 학생 25명 전원의 출석 1건씩, 청소년부 1반·초등부 사랑반 주간 총평 1건씩
 insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
 select date '2026-12-13', class_id, id, '출석', '11111111-1111-1111-1111-111111111101', '11111111-1111-1111-1111-111111111101'
 from students;
 
-insert into class_weekly_reviews (id, week_start, class_id, body, recorded_by, last_modified_by)
-values ('33333333-3333-3333-3333-333333333301', date '2026-12-13', '22222222-2222-2222-2222-222222222201', '총평',
-        '11111111-1111-1111-1111-111111111102', '11111111-1111-1111-1111-111111111102');
+insert into class_weekly_reviews (id, week_start, class_id, body, recorded_by, last_modified_by) values
+  ('33333333-3333-3333-3333-333333333301', date '2026-12-13', '22222222-2222-2222-2222-222222222201', '총평',
+   '11111111-1111-1111-1111-111111111102', '11111111-1111-1111-1111-111111111102'),
+  ('33333333-3333-3333-3333-333333333307', date '2026-12-13', '22222222-2222-2222-2222-222222222207', '총평',
+   '11111111-1111-1111-1111-111111111102', '11111111-1111-1111-1111-111111111102');
 
--- ===== 관리자 =====
+select set_config('test.youth_dept', (select id::text from departments where name = '청소년부'), true);
+
+-- ===== 관리자(교회 관리자) =====
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
 
-select is((select count(*) from students), 20::bigint, '관리자: 학생 전체 조회');
-select is((select count(*) from attendance), 20::bigint, '관리자: 출석 전체 조회');
-select is((select count(*) from teachers), 5::bigint, '관리자: 교사 전체 조회');
+select is((select count(*) from students), 25::bigint, '교회 관리자: 모든 부서 학생 조회');
+select is((select count(*) from attendance), 25::bigint, '교회 관리자: 모든 부서 출석 조회');
+select is((select count(*) from teachers), 7::bigint, '교회 관리자: 모든 사용자 조회');
 select lives_ok(
-  $$ insert into teacher_attendance (date, teacher_id, status, recorded_by, last_modified_by)
-     values ('2026-12-13', '11111111-1111-1111-1111-111111111104', '출석', auth.uid(), auth.uid()) $$,
-  '관리자: 교사 출석 입력 가능');
+  $$ insert into teacher_attendance (date, member_id, status, recorded_by, last_modified_by)
+     values ('2026-12-13', '44444444-4444-4444-4444-444444444404', '출석', auth.uid(), auth.uid()) $$,
+  '교회 관리자: 교사 출석 입력 가능');
 select throws_ok(
   $$ insert into class_review_replies (review_id, body, created_by)
      values ('33333333-3333-3333-3333-333333333301', '답글', auth.uid()) $$,
-  '42501', null, '관리자: 총평 답글 작성 불가(목사님 전용)');
-update app_settings set show_late_button = false;
+  '42501', null, '교회 관리자: 총평 답글 작성 불가(목사님 전용)');
+update departments set show_late_button = false where name = '청소년부';
 reset role;
-select is((select show_late_button from app_settings), false, '관리자: app_settings 수정 가능');
-update app_settings set show_late_button = true;
+select is((select show_late_button from departments where name = '청소년부'), false, '관리자: 부서 설정 수정 가능');
+update departments set show_late_button = true where name = '청소년부';
 
--- ===== 목사님 =====
+-- ===== 목사님(청소년부) =====
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
 
-select is((select count(*) from students), 20::bigint, '목사님: 학생 전체 조회');
-select is((select count(*) from attendance), 20::bigint, '목사님: 출석 전체 조회');
+select is((select count(*) from students), 20::bigint, '목사님: 소속 부서 학생만 조회');
+select is((select count(*) from attendance), 20::bigint, '목사님: 소속 부서 출석만 조회');
 select is((select count(*) from teachers), 1::bigint, '목사님: teachers는 본인 행만 조회');
-select throws_ok(
-  $$ insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
-     select '2026-12-20', class_id, id, '출석', auth.uid(), auth.uid() from students limit 1 $$,
-  '42501', null, '목사님: 학생 출석 쓰기 불가');
 select lives_ok(
-  $$ insert into teacher_attendance (date, teacher_id, status, recorded_by, last_modified_by)
-     values ('2026-12-13', '11111111-1111-1111-1111-111111111102', '출석', auth.uid(), auth.uid()) $$,
+  $$ insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
+     select '2026-12-27', class_id, id, '출석', auth.uid(), auth.uid() from students limit 1 $$,
+  '목사님: 소속 부서 학생 출석 쓰기 가능');
+select lives_ok(
+  $$ insert into student_notes (student_id, note, created_by) select id, '메모', auth.uid() from students limit 1 $$,
+  '목사님: 소속 부서 학생 메모 쓰기 가능');
+select lives_ok(
+  $$ insert into teacher_attendance (date, member_id, status, recorded_by, last_modified_by)
+     values ('2026-12-13', '44444444-4444-4444-4444-444444444402', '출석', auth.uid(), auth.uid()) $$,
   '목사님: 교사 출석 입력 가능');
 select lives_ok(
   $$ insert into class_review_replies (review_id, body, created_by)
@@ -65,40 +77,53 @@ select throws_ok(
   $$ insert into class_review_replies (review_id, body, created_by)
      values ('33333333-3333-3333-3333-333333333301', '답글', '11111111-1111-1111-1111-111111111101') $$,
   '42501', null, '목사님: 다른 사람 명의 답글 작성 불가');
-update app_settings set show_late_button = false;
+select throws_ok(
+  $$ insert into class_review_replies (review_id, body, created_by)
+     values ('33333333-3333-3333-3333-333333333307', '답글', auth.uid()) $$,
+  '42501', null, '목사님: 다른 부서 총평에 답글 불가');
+update students set name = name || '!';
+update departments set show_late_button = false;
 reset role;
-select is((select show_late_button from app_settings), true, '목사님: app_settings 수정 불가');
+select is((select count(*) from students where name like '%!'), 0::bigint, '목사님: 학생 마스터 수정 불가');
+select is((select show_late_button from departments where name = '청소년부'), true, '목사님: 부서 설정 수정 불가');
 
--- ===== 교사(김교사), teachers_can_view_all = true(기본) =====
+-- ===== 교사(김교사, 청소년부+초등부 겸임), 전체 보기 on =====
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
 
-select is((select count(*) from students), 20::bigint, '교사(전체 보기 on): 학생 전체 조회');
-select is((select count(*) from attendance), 20::bigint, '교사(전체 보기 on): 출석 전체 조회');
+select is((select count(*) from students), 25::bigint, '겸임 교사(전체 보기 on): 두 부서 학생 조회');
 select is((select count(*) from teachers), 1::bigint, '교사: teachers는 본인 행만 조회');
+select is((select count(*) from teacher_departments), 2::bigint, '교사: 소속은 본인 행만 조회');
 select lives_ok(
-  $$ insert into teacher_attendance (date, teacher_id, status, recorded_by, last_modified_by)
-     values ('2026-12-13', '11111111-1111-1111-1111-111111111103', '출석', auth.uid(), auth.uid()) $$,
+  $$ insert into teacher_attendance (date, member_id, status, recorded_by, last_modified_by)
+     values ('2026-12-13', '44444444-4444-4444-4444-444444444403', '출석', auth.uid(), auth.uid()) $$,
   '교사: 다른 교사 출석 대리 입력 가능');
 select throws_ok(
-  $$ insert into teacher_attendance (date, teacher_id, status, recorded_by, last_modified_by)
-     values ('2026-12-13', '11111111-1111-1111-1111-111111111101', '출석', auth.uid(), auth.uid()) $$,
-  '42501', null, '교사: 관리자는 교사 출석 대상이 아님');
+  $$ insert into teacher_attendance (date, member_id, status, recorded_by, last_modified_by)
+     values ('2026-12-13', '44444444-4444-4444-4444-444444444401', '출석', auth.uid(), auth.uid()) $$,
+  '42501', null, '교사: 관리자 소속은 교사 출석 대상이 아님');
+select lives_ok(
+  $$ insert into teacher_attendance (date, member_id, status, recorded_by, last_modified_by)
+     values ('2026-12-13', '44444444-4444-4444-4444-444444444408', '출석', auth.uid(), auth.uid()) $$,
+  '교사: 로그인 전(사전 등록) 교사 출석 입력 가능');
+select lives_ok(
+  $$ insert into teacher_attendance (date, member_id, status, recorded_by, last_modified_by)
+     values ('2026-12-13', '44444444-4444-4444-4444-444444444419', '출석', auth.uid(), auth.uid()) $$,
+  '겸임 교사: 다른 소속 부서(초등부) 교사 출석 입력 가능');
 select throws_ok(
   $$ insert into class_review_replies (review_id, body, created_by)
      values ('33333333-3333-3333-3333-333333333301', '답글', auth.uid()) $$,
   '42501', null, '교사: 총평 답글 작성 불가');
-update app_settings set show_late_button = false;
+update departments set show_late_button = false;
 reset role;
-select is((select show_late_button from app_settings), true, '교사: app_settings 수정 불가');
+select is((select count(*) from departments where not show_late_button), 0::bigint, '교사: 부서 설정 수정 불가');
 
--- ===== 교사(김교사), teachers_can_view_all = false → 담당 반(1·2반)만 =====
-update app_settings set teachers_can_view_all = false;
+-- ===== 청소년부만 전체 보기 off → 청소년부는 담당 반만, 초등부는 그대로 =====
+update departments set teachers_can_view_all = false where name = '청소년부';
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
 
-select is((select count(*) from students), 8::bigint, '교사(전체 보기 off): 담당 반 학생만 조회');
-select is((select count(*) from attendance), 8::bigint, '교사(전체 보기 off): 담당 반 출석만 조회');
+select is((select count(*) from students), 13::bigint, '겸임 교사: 청소년부 담당 반(8) + 초등부 전체(5)');
 select lives_ok(
   $$ insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
      select '2026-12-20', class_id, id, '출석', auth.uid(), auth.uid() from students
@@ -116,13 +141,286 @@ select throws_ok(
              '출석', auth.uid(), auth.uid()) $$,
   '42501', null, '교사(전체 보기 off): 담당 외 반 출석 입력 불가');
 
--- ===== 관리자·목사님은 스위치와 무관 =====
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111103","role":"authenticated"}', true);
+select is((select count(*) from students), 6::bigint, '교사(전체 보기 off): 이교사는 3·4반만');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
-select is((select count(*) from students), 20::bigint, '관리자(전체 보기 off): 학생 전체 조회');
+select is((select count(*) from students), 25::bigint, '교회 관리자(전체 보기 off): 전체 조회');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
--- 21 = 픽스처 20건 + 위에서 교사가 입력한 1건
-select is((select count(*) from attendance), 21::bigint, '목사님(전체 보기 off): 출석 전체 조회');
+-- 22 = 픽스처 20건 + 목사님 1건 + 김교사 1건(청소년부)
+select is((select count(*) from attendance), 22::bigint, '목사님(전체 보기 off): 소속 부서 출석 전체 조회');
 reset role;
+update departments set teachers_can_view_all = true where name = '청소년부';
+
+-- ===== 배정 대기 사용자(신규) =====
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111107","role":"authenticated"}', true);
+
+select is((select count(*) from students), 0::bigint, '배정 대기: 학생 0행');
+select is((select count(*) from attendance), 0::bigint, '배정 대기: 출석 0행');
+select is((select count(*) from classes), 0::bigint, '배정 대기: 반 0행');
+select is((select count(*) from departments), 0::bigint, '배정 대기: 부서 0행');
+select is((select count(*) from teacher_attendance), 0::bigint, '배정 대기: 교사 출석 0행');
+select is((select count(*) from teachers), 1::bigint, '배정 대기: 본인 행만');
+select throws_ok($$ select * from list_unassigned_users() $$, '42501', null, '배정 대기: 배정 대기 목록 조회 불가');
+select lives_ok($$ select register_self() $$, '배정 대기: register_self 재호출 가능');
+reset role;
+select is(
+  (select is_church_admin from teachers where id = '11111111-1111-1111-1111-111111111107'), false,
+  'register_self: 교회 관리자 지정 불가(기본값 고정)');
+
+-- ===== 사전 등록 교사(한교사)의 첫 로그인 =====
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111108","role":"authenticated"}', true);
+select is((select count(*) from students), 0::bigint, '첫 로그인 전: 사전 등록만으로는 권한 없음');
+select lives_ok($$ select register_self() $$, '첫 로그인: register_self 호출');
+select is((select count(*) from students), 20::bigint, '첫 로그인: 사전 등록 소속이 연결되어 바로 조회 가능');
+select is(
+  (select count(*) from teacher_attendance where member_id = '44444444-4444-4444-4444-444444444408'), 1::bigint,
+  '첫 로그인: 로그인 전 출석 기록이 그대로 보임');
+reset role;
+select is(
+  (select teacher_id from teacher_departments where id = '44444444-4444-4444-4444-444444444408'),
+  '11111111-1111-1111-1111-111111111108'::uuid, '첫 로그인: 소속 teacher_id 연결');
+
+-- ===== 초등부 관리자(정부장) =====
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+
+select is((select count(*) from students), 5::bigint, '부서 관리자: 자기 부서 학생만');
+select is((select count(*) from list_teacher_names(array['11111111-1111-1111-1111-111111111105'::uuid])), 0::bigint,
+  '이름 조회: 볼 수 있는 총평·답글·메모의 작성자가 아니면 제외');
+select is((select count(*) from list_teacher_names(array['11111111-1111-1111-1111-111111111102'::uuid])), 1::bigint,
+  '이름 조회: 볼 수 있는 총평의 작성자');
+select is((select count(*) from teachers), 2::bigint, '부서 관리자: 본인 + 자기 부서 소속 사용자만');
+select is((select count(*) from teacher_departments), 3::bigint, '부서 관리자: 자기 부서 소속만');
+select throws_ok(
+  format($$ insert into classes (name, department_id) values ('침입반', %L) $$, current_setting('test.youth_dept')),
+  '42501', null, '부서 관리자: 다른 부서에 반 추가 불가');
+select lives_ok(
+  $$ insert into classes (name, department_id) values ('소망반', '66666666-6666-6666-6666-666666666602') $$,
+  '부서 관리자: 자기 부서에 반 추가 가능');
+select is(
+  (select add_department_member('66666666-6666-6666-6666-666666666602', '이교사', 'teacher2@example.com', 'teacher')),
+  'linked', '이메일 추가: 이미 로그인한 사용자는 바로 연결');
+select is(
+  (select add_department_member('66666666-6666-6666-6666-666666666602', '새교사', ' New@Example.com ', 'teacher')),
+  'pending', '이메일 추가: 로그인한 적 없는 이메일은 사전 등록(소문자로 저장)');
+select throws_ok(
+  $$ select add_department_member('66666666-6666-6666-6666-666666666602', '관리후보', '', 'admin') $$,
+  'P0001', null, '사전 등록: admin 역할 거부');
+select throws_ok(
+  format($$ select add_department_member(%L, '침입', '', 'teacher') $$, current_setting('test.youth_dept')),
+  '42501', null, '부서 관리자: 다른 부서에 사람 추가 불가');
+select is((select count(*) from list_unassigned_users()), 1::bigint, '부서 관리자: 배정 대기 목록 조회(신규 1명)');
+select throws_ok(
+  $$ delete from teacher_departments where id = '44444444-4444-4444-4444-444444444419' $$,
+  '23503', null, '출석 기록이 있는 사전 등록은 삭제 불가');
+select throws_ok(
+  $$ update teacher_departments set teacher_id = '11111111-1111-1111-1111-111111111107'
+     where id = '44444444-4444-4444-4444-444444444419' $$,
+  '42501', null, '부서 관리자: teacher_id 직접 수정 불가(연결 함수로만)');
+select lives_ok(
+  $$ select link_pending_member('44444444-4444-4444-4444-444444444419', '11111111-1111-1111-1111-111111111107') $$,
+  '수동 연결: 배정 대기 사용자를 사전 등록 소속에 연결');
+select throws_ok(
+  $$ select link_pending_member(
+       (select id from teacher_departments where email = 'new@example.com'), '11111111-1111-1111-1111-111111111107') $$,
+  'P0001', null, '수동 연결: 이미 그 부서에 연결된 사용자는 거부');
+select lives_ok(
+  $$ delete from teacher_departments where email = 'new@example.com' $$,
+  '출석 기록 없는 사전 등록은 삭제 가능');
+update departments set show_late_button = false where name = '청소년부';
+reset role;
+select is((select show_late_button from departments where name = '청소년부'), true, '부서 관리자: 다른 부서 설정 수정 불가');
+select is((select count(*) from teacher_departments where email = 'new@example.com'), 0::bigint, '사전 등록 삭제 반영');
+
+-- 수동 연결 후 신규는 초등부 교사로 들어온다
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111107","role":"authenticated"}', true);
+select is((select count(*) from students), 5::bigint, '수동 연결 후: 초등부 학생 조회');
+reset role;
+
+-- ===== 소속 비활성화·계정 차단 =====
+-- 김교사의 초등부 소속을 끄면 초등부 권한만 사라지고 담당 반 매핑은 남는다. 다시 켜면 그대로 돌아온다.
+update teacher_departments set is_active = false where id = '44444444-4444-4444-4444-444444444412';
+select is(
+  (select count(*) from teacher_classes where teacher_id = '11111111-1111-1111-1111-111111111102'), 3::bigint,
+  '소속 비활성화: 담당 반 매핑 보존');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select is((select count(*) from students), 20::bigint, '겸임 교사: 초등부 비활성화 후 청소년부만');
+reset role;
+update teacher_departments set is_active = true where id = '44444444-4444-4444-4444-444444444412';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select is((select count(*) from students), 25::bigint, '소속 재활성화: 초등부 권한 복구');
+reset role;
+
+update teachers set is_active = false where id = '11111111-1111-1111-1111-111111111104';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111104","role":"authenticated"}', true);
+select is((select count(*) from students), 0::bigint, '차단된 계정: 소속이 있어도 0행');
+select is((select count(*) from teacher_departments), 0::bigint, '차단된 계정: 본인 소속도 0행');
+select is((select count(*) from teacher_classes), 0::bigint, '차단된 계정: 본인 담당 반도 0행');
+select is((select count(*) from teachers), 1::bigint, '차단된 계정: teachers 본인 행은 조회(차단 안내용)');
+reset role;
+insert into student_notes (student_id, note, created_by)
+select id, '차단 전 메모', '11111111-1111-1111-1111-111111111104' from students where class_id = '22222222-2222-2222-2222-222222222205' limit 1;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select is((select count(*) from list_teacher_names(array['11111111-1111-1111-1111-111111111104'::uuid])), 1::bigint,
+  '이름 조회: 차단된 작성자도 볼 수 있는 기록이면 이름 표시');
+reset role;
+
+-- ===== 이메일 소유권 =====
+-- 연결은 지금의 확인된 Auth 이메일과 활성 계정 기준. teachers.email(첫 로그인 값)은 쓰지 않는다.
+select set_config('request.jwt.claims', '', true);
+insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111109', 'authenticated', 'authenticated',
+   'unconfirmed@example.com', null, '{"name":"미확인"}'),
+  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111110', 'authenticated', 'authenticated',
+   'blocked@example.com', now(), '{"name":"차단"}'),
+  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111111', 'authenticated', 'authenticated',
+   'changed-old@example.com', now(), '{"name":"변경"}');
+insert into teachers (id, email, name, is_active) values
+  ('11111111-1111-1111-1111-111111111110', 'blocked@example.com', '차단', false),
+  ('11111111-1111-1111-1111-111111111111', 'changed-old@example.com', '변경', true);
+update auth.users set email = 'changed-new@example.com' where id = '11111111-1111-1111-1111-111111111111';
+insert into teacher_departments (department_id, name, email, role) values
+  (current_setting('test.youth_dept')::uuid, '미확인', 'unconfirmed@example.com', 'teacher'),
+  (current_setting('test.youth_dept')::uuid, '차단', 'blocked@example.com', 'teacher');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111109","role":"authenticated"}', true);
+select throws_ok($$ select register_self() $$, '42501', null, '이메일 미확인 계정: register_self 거부');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111110","role":"authenticated"}', true);
+select lives_ok($$ select register_self() $$, '차단된 계정: register_self 호출은 통과');
+reset role;
+select is(
+  (select teacher_id from teacher_departments where email = 'blocked@example.com'), null::uuid,
+  '차단된 계정: 사전 등록에 자동 연결 안 됨');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select is(
+  (select add_department_member(current_setting('test.youth_dept')::uuid, '변경', 'changed-old@example.com', 'teacher')),
+  'pending', '이메일 추가: 바뀌기 전 이메일로는 연결 안 됨');
+select is(
+  (select add_department_member('66666666-6666-6666-6666-666666666602', '변경', 'changed-new@example.com', 'teacher')),
+  'linked', '이메일 추가: 지금의 확인된 Auth 이메일로 연결');
+select is(
+  (select add_department_member('66666666-6666-6666-6666-666666666602', '차단', 'blocked@example.com', 'teacher')),
+  'pending', '이메일 추가: 차단된 계정은 연결 안 됨');
+reset role;
+
+-- ===== 배정 대기 사용자를 id로 추가 =====
+-- 첫 로그인 뒤 Auth 이메일이 바뀐 계정도 목록에는 현재 이메일이 보이고, 배정은 사용자 id로 해서 사전 등록이 생기지 않는다.
+insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111112', 'authenticated', 'authenticated',
+   'assign-new1@example.com', now(), '{"name":"배정목사"}'),
+  ('00000000-0000-0000-0000-000000000000', '11111111-1111-1111-1111-111111111113', 'authenticated', 'authenticated',
+   'assign-new2@example.com', now(), '{"name":"배정교사"}');
+insert into teachers (id, email, name) values
+  ('11111111-1111-1111-1111-111111111112', 'assign-old1@example.com', '배정목사'),
+  ('11111111-1111-1111-1111-111111111113', 'assign-old2@example.com', '배정교사');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select is(
+  (select email from list_unassigned_users() where id = '11111111-1111-1111-1111-111111111112'),
+  'assign-new1@example.com', '배정 대기 목록: 현재 확인된 Auth 이메일 표시');
+select lives_ok(
+  format($$ select assign_unassigned_user(%L, '11111111-1111-1111-1111-111111111112', 'pastor') $$, current_setting('test.youth_dept')),
+  '배정 대기 추가: 이메일이 바뀐 계정을 목사님으로 배정');
+select lives_ok(
+  format($$ select assign_unassigned_user(%L, '11111111-1111-1111-1111-111111111113', 'teacher') $$, current_setting('test.youth_dept')),
+  '배정 대기 추가: 이메일이 바뀐 계정을 교사로 배정');
+select throws_ok(
+  $$ select assign_unassigned_user('66666666-6666-6666-6666-666666666602', '11111111-1111-1111-1111-111111111112', 'teacher') $$,
+  'P0001', null, '배정 대기 추가: 이미 배정된 사용자는 거부');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select throws_ok(
+  format($$ select assign_unassigned_user(%L, '11111111-1111-1111-1111-111111111107', 'teacher') $$, current_setting('test.youth_dept')),
+  '42501', null, '배정 대기 추가: 다른 부서에는 배정 불가');
+reset role;
+select is(
+  (select count(*) from teacher_departments where teacher_id is null and email like 'assign-%'), 0::bigint,
+  '배정 대기 추가: 사전 등록 행이 생기지 않음');
+select is(
+  (select role from teacher_departments
+   where teacher_id = '11111111-1111-1111-1111-111111111112' and department_id = current_setting('test.youth_dept')::uuid),
+  'pastor', '배정 대기 추가: 계정에 연결된 목사님 소속');
+
+-- ===== 정책 전용 헬퍼는 API 비노출 스키마 =====
+select hasnt_function('public', 'class_dept', array['uuid'], '정책 전용 헬퍼는 public에 없음');
+select has_function('private', 'class_dept', array['uuid'], '정책 전용 헬퍼는 private 스키마');
+
+-- ===== 출석의 반·학생 관계 =====
+select set_config('test.moved_student',
+  (select student_id::text from attendance where class_id = '22222222-2222-2222-2222-222222222201' and date = '2026-12-13' limit 1), true);
+select throws_ok(
+  $$ insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
+     values ('2027-01-03', '22222222-2222-2222-2222-222222222207', current_setting('test.moved_student')::uuid, '출석',
+             '11111111-1111-1111-1111-111111111101', '11111111-1111-1111-1111-111111111101') $$,
+  '23514', null, '새 출석은 학생의 현재 반이어야 함');
+update students set class_id = '22222222-2222-2222-2222-222222222202' where id = current_setting('test.moved_student')::uuid;
+select lives_ok(
+  $$ insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
+     values ('2026-12-13', '22222222-2222-2222-2222-222222222202', current_setting('test.moved_student')::uuid, '결석',
+             '11111111-1111-1111-1111-111111111101', '11111111-1111-1111-1111-111111111101')
+     on conflict (date, student_id) do update set status = excluded.status, class_id = excluded.class_id $$,
+  '반 이동 후 이전 기록 upsert(현재 반으로 보냄) 가능');
+update attendance set class_id = '22222222-2222-2222-2222-222222222203'
+where date = '2026-12-13' and student_id = current_setting('test.moved_student')::uuid;
+select is(
+  (select class_id from attendance where date = '2026-12-13' and student_id = current_setting('test.moved_student')::uuid),
+  '22222222-2222-2222-2222-222222222201'::uuid, '기존 출석의 당시 반은 upsert·update로 바뀌지 않음');
+select is(
+  (select status from attendance where date = '2026-12-13' and student_id = current_setting('test.moved_student')::uuid),
+  '결석', '반 이동 전 기록의 상태는 수정됨');
+
+-- ===== 부서 비활성화 =====
+-- 비활성 부서의 소속은 권한이 없고, 교회 관리자 권한은 부서 활성 여부와 무관하다.
+select set_config('request.jwt.claims', '', true); -- 직전 사용자(차단된 계정) 클레임이 남아 있으면 부서 보호 트리거가 막는다
+update departments set is_active = false where name = '초등부';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select is((select count(*) from students), 0::bigint, '비활성 부서 관리자: 학생 조회 0행');
+select is((select count(*) from departments), 0::bigint, '비활성 부서 관리자: 부서 조회 0행');
+update departments set is_active = true where name = '초등부';
+reset role;
+select is((select is_active from departments where name = '초등부'), false, '비활성 부서 관리자: 부서 재활성화 불가');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select is((select count(*) from students), 25::bigint, '교회 관리자: 비활성 부서 학생도 조회');
+select ok(
+  exists (select 1 from list_unassigned_users() where id = '11111111-1111-1111-1111-111111111106'),
+  '비활성 부서에만 소속된 사용자는 배정 대기');
+update departments set is_active = true where name = '초등부';
+reset role;
+select is((select is_active from departments where name = '초등부'), true, '교회 관리자: 비활성 부서 재활성화 가능');
+
+-- ===== DB 제약·트리거 =====
+select throws_ok(
+  $$ update teachers set is_church_admin = false where id = '11111111-1111-1111-1111-111111111101' $$,
+  'P0001', null, '마지막 활성 교회 관리자 해제 불가');
+update teachers set is_church_admin = true where id = '11111111-1111-1111-1111-111111111106';
+update teachers set is_church_admin = false where id = '11111111-1111-1111-1111-111111111101';
+select throws_ok(
+  $$ update teachers set is_active = false where id = '11111111-1111-1111-1111-111111111106' $$,
+  'P0001', null, '관리자 둘을 차례로 해제·차단하면 마지막 한 명은 거부');
+update teachers set is_church_admin = true where id = '11111111-1111-1111-1111-111111111101';
+select throws_ok(
+  $$ insert into teacher_classes (teacher_id, class_id)
+     values ('11111111-1111-1111-1111-111111111104', '22222222-2222-2222-2222-222222222207') $$,
+  'P0001', null, '담당 반은 그 반 부서 소속에게만 매핑');
+select throws_ok(
+  format($$ insert into teacher_departments (department_id, name, role) values (%L, '관리', 'pastor') $$,
+         current_setting('test.youth_dept')),
+  '23514', null, '사전 등록(teacher_id null)은 teacher 역할만');
+select throws_ok(
+  $$ update students set birth_date = (now() at time zone 'Asia/Seoul')::date + 1 where name = '김민준' $$,
+  '23514', null, '미래 생년월일 저장 거부');
 
 select * from finish();
 rollback;

@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 
 // 상태 버튼/코멘트 변경을 탭마다 즉시 저장하지 않고 쌓아두는 버퍼(API 호출 절약). 실제 서버 전송
 // 시점(반/날짜/탭 전환, 화면 이탈, 출석 종료)은 쓰는 쪽(StudentAttendancePanel/TeacherAttendancePanel)이
-// 정하고, 여기서는 "무엇이 아직 안 보내졌는지"만 관리한다. id는 studentId 또는 teacherId.
+// 정하고, 여기서는 "무엇이 아직 안 보내졌는지"만 관리한다. id는 studentId 또는 교사 소속 id(memberId).
 export function usePendingAttendance<T>() {
   const pendingRef = useRef<Map<string, T>>(new Map());
   const [dirtyIds, setDirtyIds] = useState<Set<string>>(new Set());

@@ -13,9 +13,14 @@ type TrendRow = {
 };
 
 // 집계·출석률은 DB 함수 attendance_trend가 계산한다. 반별 행 + 합계 행(class_id null)이 함께 온다.
-async function listTrend(from: string, to: string, unit: 'week' | 'month'): Promise<TrendRow[]> {
+async function listTrend(from: string, to: string, unit: 'week' | 'month', departmentId: string): Promise<TrendRow[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('attendance_trend', { p_from: from, p_to: to, p_unit: unit });
+  const { data, error } = await supabase.rpc('attendance_trend', {
+    p_from: from,
+    p_to: to,
+    p_unit: unit,
+    p_department_id: departmentId,
+  });
   if (error) throw new Error(`attendance_trend 조회 실패: ${error.message}`);
   return (data ?? []) as TrendRow[];
 }
@@ -33,15 +38,15 @@ function totals(rows: TrendRow[]): TrendPoint[] {
 }
 
 // today: YYYY-MM-DD, month: YYYY-MM (둘 다 KST 기준).
-export async function getDashboardData(today: string, month: string): Promise<DashboardData> {
+export async function getDashboardData(today: string, month: string, departmentId: string): Promise<DashboardData> {
   const sundays = recentSundays(today);
   const months = recentMonths(month);
   const asOf = sundays.at(-1)!;
 
   const [weekRows, monthRows, classes] = await Promise.all([
-    listTrend(sundays[0], asOf, 'week'),
-    listTrend(months[0], months.at(-1)!, 'month'),
-    listClassStats(month),
+    listTrend(sundays[0], asOf, 'week', departmentId),
+    listTrend(months[0], months.at(-1)!, 'month', departmentId),
+    listClassStats(month, departmentId),
   ]);
 
   return {

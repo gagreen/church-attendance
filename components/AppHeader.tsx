@@ -7,7 +7,7 @@ const ROLE_LABELS = { admin: '관리자', teacher: '교사', pastor: '목사님'
 const NAV_ITEMS = [
   { key: 'attendance', href: '/', label: '출석' },
   { key: 'statistics', href: '/statistics', label: '통계' },
-  // 마스터 관리·전역 설정: 관리자에게만 보인다(화면·액션도 requireAdmin으로 별도 차단).
+  // 마스터 관리·부서 설정: 현재 부서 관리자에게만 보인다(화면·액션도 requireAdmin으로 별도 차단).
   { key: 'settings', href: '/settings', label: '설정', adminOnly: true },
 ] as const;
 
@@ -22,7 +22,9 @@ export function AppHeader({ teacher, current, wide = false }: { teacher: Teacher
         <div>
           <p className="text-sm font-semibold">교회 출석 관리</p>
           <p className="text-xs text-zinc-500">
-            {teacher.name} · {ROLE_LABELS[teacher.role as keyof typeof ROLE_LABELS] ?? teacher.role}
+            {teacher.name} · {ROLE_LABELS[teacher.role]}
+            {/* 겸임일 때만 현재 부서를 보여준다(부서가 하나면 지금 화면과 같게) */}
+            {teacher.memberships.length > 1 && <> · {teacher.department.name}</>}
           </p>
         </div>
         <div className="flex items-center gap-2">

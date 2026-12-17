@@ -4,16 +4,21 @@ import { revalidatePath } from 'next/cache';
 import { requireAdmin, requireTeacher } from '@/lib/auth';
 import { toFailure } from '@/lib/actionResult';
 import { todayInKST } from '@/lib/date';
-import { getAppSettings } from '@/lib/db/settings';
 import {
   addStudentNote as insertStudentNote,
   deleteStudentNote as removeStudentNote,
+  findNoteStudentId,
   getStudentProfile,
   insertStudent,
   listStudentNotes,
   updateStudentRow,
 } from '@/lib/db/students';
-import { isUuid, isValidEnrolledDate, normalizeName, parseGrade } from '@/lib/masterValidation';
+import {
+  assertClassesInCurrentDepartment,
+  assertStudentInCurrentDepartment,
+  assertStudentsWritable,
+} from '@/lib/permissions';
+import { isGradeOffset, isUuid, isValidEnrolledDate, normalizeName, parseBirthDate } from '@/lib/masterValidation';
 import {
   listAttendanceHistoryForYear,
   listAttendanceYearsForStudent,
@@ -36,7 +41,7 @@ export type AttendanceSummary = Record<AttendanceStatus, number>;
 export type StudentDetailResult = {
   student: {
     name: string;
-    grade: string | null;
+    gradeLabel: string | null; // 오늘 기준 학년/나이(부서 표시 설정). null = 미지정
     className: string;
     isActive: boolean;
   };
@@ -44,7 +49,7 @@ export type StudentDetailResult = {
   notes: StudentDetailNote[];
   attendanceHistory: AttendanceHistoryRow[];
   summary: AttendanceSummary;
-  showLateButton: boolean; // app_settings.show_late_button — 상태 버튼의 `지각` 표시 여부
+  showLateButton: boolean; // 현재 부서 show_late_button — 상태 버튼의 `지각` 표시 여부
 };
 
 export type GetStudentDetailParams = { studentId: string; year?: number };
@@ -52,15 +57,14 @@ export type GetStudentDetailParams = { studentId: string; year?: number };
 // year 생략 시 최신 기록 연도(기록이 하나도 없으면 올해)를 사용한다. 학생이 없거나 RLS로 접근이 막히면
 // null을 반환한다(호출부에서 notFound() 처리).
 export async function getStudentDetail(params: GetStudentDetailParams): Promise<StudentDetailResult | null> {
-  await requireTeacher();
+  const teacher = await requireTeacher();
 
-  const profile = await getStudentProfile(params.studentId);
+  const profile = await getStudentProfile(params.studentId, teacher.department, todayInKST());
   if (!profile) return null;
 
-  const [notes, recordedYears, settings] = await Promise.all([
+  const [notes, recordedYears] = await Promise.all([
     listStudentNotes(params.studentId),
     listAttendanceYearsForStudent(params.studentId),
-    getAppSettings(),
   ]);
   // 드롭다운은 항상 선택 가능한 연도가 하나 이상 있어야 하므로, 기록이 없는 학생은 올해를 기본으로 둔다.
   const availableYears = recordedYears.length > 0 ? recordedYears : [Number(todayInKST().slice(0, 4))];
@@ -74,7 +78,7 @@ export async function getStudentDetail(params: GetStudentDetailParams): Promise<
   return {
     student: {
       name: profile.name,
-      grade: profile.grade,
+      gradeLabel: profile.gradeLabel,
       className: profile.className,
       isActive: profile.isActive,
     },
@@ -82,7 +86,7 @@ export async function getStudentDetail(params: GetStudentDetailParams): Promise<
     notes,
     attendanceHistory,
     summary,
-    showLateButton: settings.showLateButton,
+    showLateButton: teacher.department.showLateButton,
   };
 }
 
@@ -97,25 +101,27 @@ export async function addStudentNote(params: AddStudentNoteParams): Promise<Save
   if (trimmed === '') return { ok: false, error: '메모 내용을 입력해 주세요.' };
 
   try {
+    await assertStudentsWritable(teacher, [params.studentId]);
     await insertStudentNote({ studentId: params.studentId, note: trimmed, teacherId: teacher.id });
     return { ok: true };
   } catch (e) {
-    console.error('학생 메모 저장 실패:', e);
-    return { ok: false, error: '저장에 실패했습니다. 다시 시도해 주세요.' };
+    return toFailure('학생 메모 저장 실패', e, '저장에 실패했습니다. 다시 시도해 주세요.');
   }
 }
 
 export type DeleteStudentNoteParams = { noteId: string };
 
 export async function deleteStudentNote(params: DeleteStudentNoteParams): Promise<SaveResult> {
-  await requireTeacher();
+  const teacher = await requireTeacher();
 
   try {
+    const studentId = await findNoteStudentId(params.noteId);
+    if (!studentId) return { ok: false, error: '메모를 찾을 수 없습니다.' };
+    await assertStudentsWritable(teacher, [studentId]);
     await removeStudentNote(params.noteId);
     return { ok: true };
   } catch (e) {
-    console.error('학생 메모 삭제 실패:', e);
-    return { ok: false, error: '삭제에 실패했습니다. 다시 시도해 주세요.' };
+    return toFailure('학생 메모 삭제 실패', e, '삭제에 실패했습니다. 다시 시도해 주세요.');
   }
 }
 
@@ -123,26 +129,38 @@ export async function deleteStudentNote(params: DeleteStudentNoteParams): Promis
 // 마스터 관리(관리자 전용) — docs/screens/master-management.md
 // ---------------------------------------------------------------------------------------------
 
+const BIRTH_DATE_ERROR = '생년월일이 올바르지 않습니다. (오늘 이전 날짜)';
+const GRADE_OFFSET_ERROR = '학년 보정 값이 올바르지 않습니다.';
+
 export type CreateStudentParams = {
   name: string;
   classId: string;
-  grade?: '중1' | '중2' | '중3' | '고1' | '고2' | '고3';
+  birthDate: string | null; // null = 미입력
+  gradeOffset: number;
   enrolledDate?: string;
 };
 
 export async function createStudent(params: CreateStudentParams): Promise<SaveResult> {
-  await requireAdmin();
+  const admin = await requireAdmin();
 
   const name = normalizeName(params.name);
   if (!name) return { ok: false, error: '학생 이름을 입력해 주세요. (50자 이내)' };
   if (!isUuid(params.classId)) return { ok: false, error: '반을 선택해 주세요.' };
-  const grade = parseGrade(params.grade);
-  if (!grade.ok) return { ok: false, error: '학년 값이 올바르지 않습니다.' };
+  const birthDate = parseBirthDate(params.birthDate, todayInKST());
+  if (!birthDate.ok) return { ok: false, error: BIRTH_DATE_ERROR };
+  if (!isGradeOffset(params.gradeOffset)) return { ok: false, error: GRADE_OFFSET_ERROR };
   const enrolledDate = params.enrolledDate ?? todayInKST();
   if (!isValidEnrolledDate(enrolledDate)) return { ok: false, error: '등록일 형식이 올바르지 않습니다.' };
 
   try {
-    await insertStudent({ name, classId: params.classId, grade: grade.grade, enrolledDate });
+    await assertClassesInCurrentDepartment(admin, [params.classId]);
+    await insertStudent({
+      name,
+      classId: params.classId,
+      birthDate: birthDate.birthDate,
+      gradeOffset: params.gradeOffset,
+      enrolledDate,
+    });
     revalidatePath('/settings');
     return { ok: true };
   } catch (e) {
@@ -154,12 +172,13 @@ export type UpdateStudentParams = {
   studentId: string;
   name?: string;
   classId?: string;
-  grade?: string | null; // null = 학년 미지정으로 되돌림
+  birthDate?: string | null; // null = 미입력으로 되돌림
+  gradeOffset?: number;
   isActive?: boolean;
 };
 
 export async function updateStudent(params: UpdateStudentParams): Promise<SaveResult> {
-  await requireAdmin();
+  const admin = await requireAdmin();
 
   if (!isUuid(params.studentId)) return { ok: false, error: '잘못된 요청입니다.' };
   if (params.classId !== undefined && !isUuid(params.classId)) return { ok: false, error: '반 값이 올바르지 않습니다.' };
@@ -172,19 +191,26 @@ export async function updateStudent(params: UpdateStudentParams): Promise<SaveRe
     if (!normalized) return { ok: false, error: '학생 이름을 입력해 주세요. (50자 이내)' };
     name = normalized;
   }
-  // grade는 "키 없음"(변경 안 함)과 null(미지정으로 변경)을 구분해야 한다.
-  let grade: ReturnType<typeof parseGrade> | undefined;
-  if (params.grade !== undefined) {
-    grade = parseGrade(params.grade);
-    if (!grade.ok) return { ok: false, error: '학년 값이 올바르지 않습니다.' };
+  // birthDate는 "키 없음"(변경 안 함)과 null(미입력으로 변경)을 구분해야 한다.
+  let birthDate: string | null | undefined;
+  if (params.birthDate !== undefined) {
+    const parsed = parseBirthDate(params.birthDate, todayInKST());
+    if (!parsed.ok) return { ok: false, error: BIRTH_DATE_ERROR };
+    birthDate = parsed.birthDate;
+  }
+  if (params.gradeOffset !== undefined && !isGradeOffset(params.gradeOffset)) {
+    return { ok: false, error: GRADE_OFFSET_ERROR };
   }
 
   try {
+    await assertStudentInCurrentDepartment(admin, params.studentId);
+    if (params.classId !== undefined) await assertClassesInCurrentDepartment(admin, [params.classId]);
     await updateStudentRow({
       studentId: params.studentId,
       name,
       classId: params.classId,
-      grade: grade?.ok ? grade.grade : undefined,
+      birthDate,
+      gradeOffset: params.gradeOffset,
       isActive: params.isActive,
     });
     revalidatePath('/settings');
