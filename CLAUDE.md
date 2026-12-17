@@ -80,7 +80,7 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 
 ## 데이터 모델 — Supabase Postgres
 
-기존 Google Sheet의 세로형(long format) 구조를 그대로 관계형 테이블로 옮긴다: "학생 행 × 날짜 행"이 쌓이는 `attendance` 테이블 중심 설계를 유지하되, FK 제약조건으로 정합성을 DB가 강제하도록 한다.
+"학생 1명 × 1일" 행이 쌓이는 세로형(long format) `attendance` 테이블 중심으로 설계하고, FK 제약조건으로 정합성을 DB가 강제하도록 한다.
 
 테이블 생성 SQL, 컬럼별 타입·제약조건, RLS 정책, 반 이동 처리 등 실무 디테일은 **[docs/data-model-guide.md](docs/data-model-guide.md)**에 정리되어 있다. 스키마를 다루는 작업을 할 때는 이 문서를 먼저 확인한다.
 
@@ -99,7 +99,7 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 
 - **출석 상태**는 출석 / 지각 / 결석 / 공예배 4종으로 고정 (Postgres `check` 제약조건으로 강제).
 - **코멘트는 2종을 구분해서 유지**한다: `attendance.comment`(당일 사유, 예: 지각 이유)와 `student_notes`(지속적 특이사항, 예: 알레르기). 이 둘을 하나로 합치지 않는다.
-- 기존 Sheet 버전에서 쓰던 `c01`/`s014`/`a1042`/`n003` 같은 커스텀 ID 코드는 더 이상 쓰지 않는다 — Postgres가 `uuid`(또는 `bigint identity`) 기본키를 자동 생성해주므로, 시트 시절 필요했던 수동 채번 로직 자체가 사라진다. 이것이 관계형 DB 전환으로 얻는 유지보수 이득 중 하나다.
+- `c01`/`s014` 같은 커스텀 ID 코드는 쓰지 않는다 — Postgres가 `uuid` 기본키를 자동 생성하므로 수동 채번 로직이 필요 없다.
 - `classes.teacher_name` 같은 담당 교사 표시용 중복 컬럼은 두지 않는다 — `teacher_classes` 조인으로 담당 교사를 구하면 되므로, 데이터 중복과 갱신 누락 위험을 원천적으로 없앤다.
 - `attendance`는 여전히 자체 `class_id`를 갖는다 — 학생이 반을 옮겨도 과거 출석 기록은 "그 당시 속했던 반" 기준으로 남아야 하기 때문에, `students.class_id`(현재 반)와 별개로 유지한다.
 - `attendance`는 10개 컬럼이다 — `last_modified_by`/`last_modified_at`을 반드시 포함한다(아래 권한 모델 항목 참고).
@@ -113,7 +113,7 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 - 로그인 사용자가 `teachers` 테이블에 없으면 접근 차단 (화이트리스트 방식, 자체 회원가입 없음). Supabase Auth 자체는 Google 계정이면 누구나 로그인에 성공할 수 있으므로, 반드시 애플리케이션 레벨(및 RLS 정책)에서 `teachers.is_active` 여부를 확인해 차단한다.
 - 권한은 애플리케이션 코드뿐 아니라 **Supabase RLS(Row Level Security) 정책으로 DB 레벨에서도 이중으로 강제**한다 — Server Action에서의 권한 체크가 누락되더라도 DB가 잘못된 접근을 막아주는 것이 Postgres 전환의 핵심 이점이다.
 - **과거 기록 수정에 잠금이 없다** — 모든 교사가 지난 날짜 기록을 자유롭게 수정할 수 있는 것이 확정된 설계다. 이를 막는 잠금/승인 로직을 임의로 추가하지 않는다. 대신 감사 추적을 위해 `attendance`에 `last_modified_by`/`last_modified_at` 컬럼을 둔다 — 최초 입력 시 `recorded_*`와 동일값, 이후 수정 시에만 갱신.
-- 동시 편집(두 교사가 같은 날짜·같은 반을 동시에 저장) 경합은 Postgres의 트랜잭션과 `(date, student_id)` unique 제약조건 + `upsert(on conflict)`로 처리한다. Apps Script 시절의 `LockService` 같은 수동 락이 더 이상 필요 없다 — DB가 원자성을 보장해준다.
+- 동시 편집(두 교사가 같은 날짜·같은 반을 동시에 저장) 경합은 Postgres의 트랜잭션과 `(date, student_id)` unique 제약조건 + `upsert(on conflict)`로 처리한다. 별도의 수동 락은 두지 않는다 — DB가 원자성을 보장해준다.
 
 ## 화면 흐름
 
@@ -126,8 +126,8 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 ## 코드 스타일
 
 - 디렉터리는 기능 단위로 나눈다: `app/`(라우트·페이지·Server Actions), `lib/db/`(Supabase 쿼리 헬퍼, 테이블별 파일 분리 — `classes.ts`/`students.ts`/`attendance.ts` 등), `lib/auth.ts`(로그인·권한 판단), `lib/xlsx.ts`(엑셀 생성 헬퍼), `components/`(화면 단위 UI 컴포넌트), `supabase/migrations/`(스키마 SQL).
-- DB I/O는 `lib/db/`의 쿼리 헬퍼로만 하고, 페이지/컴포넌트/Server Action에서 Supabase 클라이언트를 직접 호출해 임의 쿼리를 짜지 않는다 (기존 `SheetService.gs` 원칙을 그대로 계승).
-- 클라이언트에서 직접 호출되는 서버 로직은 Next.js Server Actions(`'use server'`)로 작성하고, `app/actions/` 아래 화면 단위 파일로 분리한다(예: `app/actions/attendance.ts`의 `getAttendanceView`, `saveAttendance`). 내부 헬퍼는 `lib/db/`에 두고 export하지 않는 함수로 캡슐화해 클라이언트에서 호출 불가능하게 한다 — 기존 `api_`/`_` 접두사 구분을 TypeScript의 모듈 경계로 대체한다.
+- DB I/O는 `lib/db/`의 쿼리 헬퍼로만 하고, 페이지/컴포넌트/Server Action에서 Supabase 클라이언트를 직접 호출해 임의 쿼리를 짜지 않는다.
+- 클라이언트에서 직접 호출되는 서버 로직은 Next.js Server Actions(`'use server'`)로 작성하고, `app/actions/` 아래 화면 단위 파일로 분리한다(예: `app/actions/attendance.ts`의 `getAttendanceView`, `saveAttendance`). 내부 헬퍼는 `lib/db/`에 두고 export하지 않는 함수로 캡슐화해 클라이언트에서 호출 불가능하게 한다.
 - 서버 함수는 화면별로 필요한 최소 데이터만 반환한다(풀 테이블 전송 지양) — 예: 출석 입력 화면 조회 함수는 학생별 `id`/`name`/`status`만 내려주고, `recorded_by` 같은 내부 감사 필드는 노출하지 않는다.
 - TypeScript strict 모드를 사용하고, DB 스키마 타입은 Supabase CLI의 `supabase gen types typescript`로 생성해 `lib/database.types.ts`에 두고 수동으로 고치지 않는다(스키마 변경 시 재생성).
 - 반응형 UI는 Tailwind CSS로 구현한다 (모바일 우선, PC는 넓은 화면 대응).
@@ -160,10 +160,6 @@ P3 범위(통계, 마스터 관리 UI)를 P1 작업 중에 먼저 구현하려 �
 - 학부모 알림(문자/카카오) 도입 여부 — 대부분 유료 API라 "운영비 0원" 원칙과 직접 충돌하는 결정이므로 별도 승인 없이 구현하지 않는다.
 - 학기/연도 단위로 데이터를 분리할지(예: `classes`에 학기 컬럼 추가), 단일 테이블에 계속 누적할지 — 미정.
 - 교사가 학생·반 마스터 데이터를 직접 등록할 수 있는지, 관리자만 가능한지 — 미정.
-
-## 참고
-
-- 이전 Google Apps Script + Google Sheet 기반 설계 및 기획 원문(Draft v0.3, 2026-08-31, [Artifact 링크](https://claude.ai/code/artifact/01de7a18-2482-4174-8556-725b04958d75))은 현재 스택과 다르므로 참고용으로만 남겨둔다. 화면 흐름·권한 모델의 취지는 이어받았지만 아키텍처·데이터 모델 세부는 이 문서가 최신이다.
 
 ## 하네스: 기능 개발
 
