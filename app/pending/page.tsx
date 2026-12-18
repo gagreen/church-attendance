@@ -16,6 +16,7 @@ export default async function PendingPage() {
     console.error('대기 화면에서 접근 상태 확인 실패:', e);
   }
   if (access?.status === 'ok') redirect('/');
+  if (access?.status === 'noDepartment') redirect('/settings');
   if (access?.status === 'unauthenticated') redirect('/login');
   if (access?.status === 'blocked') redirect('/login?error=blocked');
 

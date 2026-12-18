@@ -223,12 +223,8 @@ alter table teacher_departments enable row level security;
 
 create policy departments_select on departments for select
   using (dept_role(id) is not null);
-create policy departments_insert on departments for insert
-  with check (is_church_admin());
 create policy departments_update on departments for update
   using (dept_role(id) = 'admin') with check (dept_role(id) = 'admin');
-create policy departments_delete on departments for delete
-  using (is_church_admin());
 
 create policy teacher_departments_select on teacher_departments for select
   using ((teacher_id = auth.uid() and private.is_account_active()) or dept_role(department_id) = 'admin');
@@ -308,11 +304,36 @@ create policy class_review_replies_insert on class_review_replies for insert
     )
   );
 
--- GRANT (0002의 설명 참고 — 로컬 `supabase start`에는 기본 GRANT가 없다).
--- teacher_departments의 insert와 teacher_id·department_id 수정은 함수(add_department_member 등)로만 한다.
-grant select, insert, update, delete on departments to authenticated;
-grant select, delete on teacher_departments to authenticated;
+-- GRANT: 0012가 만들거나 정책을 바꾼 모든 테이블의 권한을 회수한 뒤, 앱과 RLS가 실제로 쓰는 것만 다시 준다.
+-- 클라우드(와 최신 로컬 CLI)는 새 테이블에 anon·authenticated 전체 권한을 기본으로 주므로 회수가 먼저다.
+-- update는 컬럼 단위로 준다. upsert(on conflict do update)는 보내는 컬럼 전부에 update 권한이 필요하다.
+-- 행 범위는 RLS가, 고정돼야 하는 값(출석의 학생·반, 감사 필드)은 트리거가 다시 강제한다.
+revoke all on
+  departments, teacher_departments, teachers, classes, teacher_classes, students, attendance, student_notes,
+  teacher_attendance, class_weekly_reviews, class_review_replies
+from anon, authenticated;
+
+grant select on
+  departments, teacher_departments, teachers, classes, teacher_classes, students, attendance, student_notes,
+  teacher_attendance, class_weekly_reviews, class_review_replies
+to authenticated;
+
+-- 부서 추가와 순서(sort_order) 변경은 순서 잠금을 잡는 create_department·move_department로만 한다. 삭제는 없다(비활성화).
+-- 이름·활성은 교회 관리자(트리거), 설정 컬럼은 그 부서 admin. updated_at은 트리거가 채운다.
+grant update (name, is_active, age_display, teachers_can_view_all, show_late_button, updated_by) on departments to authenticated;
+-- 소속 추가와 teacher_id·department_id 변경(연결)은 함수(add_department_member 등)로만 한다.
 grant update (name, email, role, is_active) on teacher_departments to authenticated;
+grant delete on teacher_departments to authenticated;
+-- 계정 행 생성·이름·이메일은 register_self()만 쓴다. 교회 관리자는 지정·차단만 바꾼다.
+grant update (is_active, is_church_admin) on teachers to authenticated;
+grant insert, update (name, is_active) on classes to authenticated;
+grant insert, delete on teacher_classes to authenticated;
+grant insert, update (name, class_id, birth_date, grade_offset, is_active) on students to authenticated;
+grant insert, update (date, class_id, student_id, status, comment, recorded_by, last_modified_by) on attendance to authenticated;
+grant insert, delete on student_notes to authenticated;
+grant insert, update (date, member_id, status, comment, recorded_by, last_modified_by) on teacher_attendance to authenticated;
+grant insert, update (week_start, class_id, body, recorded_by, last_modified_by) on class_weekly_reviews to authenticated;
+grant insert, delete on class_review_replies to authenticated;
 
 -- 10) 트리거
 -- 부서 이름·순서·활성 여부는 교회 관리자만 바꾼다(부서 관리자는 설정 컬럼만). auth.uid()가 없는 SQL 직접 실행은 허용.
@@ -335,6 +356,10 @@ create trigger departments_guard_church_admin_columns_trigger
 create function teachers_guard_last_church_admin() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  -- 본인 차단은 즉시 접근을 잃어 스스로 되돌릴 수 없으므로 막는다(다른 교회 관리자가 한다).
+  if old.id = auth.uid() and old.is_active and not new.is_active then
+    raise exception 'cannot_block_self' using errcode = 'P0001';
+  end if;
   if old.is_church_admin and old.is_active and not (new.is_church_admin and new.is_active) then
     -- 서로 다른 관리자를 동시에 해제하면 각자 "다른 관리자가 있다"고 판단할 수 있어 같은 키로 직렬화한다.
     -- 잠금 뒤의 조회는 read committed에서 먼저 커밋된 변경을 본다(PostgREST 기본 격리 수준).
@@ -834,6 +859,64 @@ language sql stable security invoker set search_path = public as $$
   order by b.bucket, cls.id nulls first
 $$;
 
+-- 부서 추가·순서 변경(교회 관리자 전용). 순서를 읽고 쓰는 작업을 한 트랜잭션·같은 잠금 안에서 해
+-- 동시 이동·추가가 서로의 순서를 덮어쓰거나 중간 실패로 같은 순서값이 남지 않게 한다.
+create function create_department(p_name text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_name text := btrim(coalesce(p_name, ''));
+  v_id uuid;
+begin
+  if not is_church_admin() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if v_name = '' or length(v_name) > 50 then
+    raise exception 'invalid_name' using errcode = '22023';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('departments_order'));
+  insert into departments (name, sort_order, updated_by)
+  values (v_name, coalesce((select max(sort_order) from departments), -1) + 1, auth.uid())
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- p_direction: -1 = 위, 1 = 아래. 현재 순서(sort_order → 이름 → id)에서 인접 부서와 자리를 바꾸고 전체를 0..n-1로 다시 매긴다.
+create function move_department(p_department_id uuid, p_direction integer) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ids uuid[];
+  v_from integer;
+  v_to integer;
+begin
+  if not is_church_admin() then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if p_direction is null or p_direction not in (-1, 1) then
+    raise exception 'invalid_direction' using errcode = '22023';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('departments_order'));
+  select array_agg(id order by sort_order, name, id) into v_ids from departments;
+  v_from := array_position(v_ids, p_department_id);
+  if v_from is null then
+    raise exception 'department_not_found' using errcode = 'P0002';
+  end if;
+  v_to := v_from + p_direction;
+  if v_to < 1 or v_to > cardinality(v_ids) then
+    raise exception 'cannot_move' using errcode = 'P0001';
+  end if;
+
+  v_ids[v_from] := v_ids[v_to];
+  v_ids[v_to] := p_department_id;
+  update departments d
+  set sort_order = o.ord - 1, updated_by = auth.uid()
+  from unnest(v_ids) with ordinality as o(id, ord)
+  where d.id = o.id and d.sort_order <> o.ord - 1;
+end;
+$$;
+
 -- 14) 함수 실행 권한: anon은 호출할 이유가 없으므로 회수한다.
 -- 정책이 직접 부르는 헬퍼(class_dept·member_dept·is_attendance_member 등)는 정책 평가에 authenticated의 실행 권한이
 -- 필요해 남긴다. 반환값은 호출자 본인의 권한 판정이나 uuid → 부서 uuid·boolean뿐이라 이름·이메일은 드러나지 않는다.
@@ -846,7 +929,7 @@ begin
     'can_access_class(uuid)', 'can_view_class(uuid)', 'private.is_attendance_member(uuid)',
     'register_self()', 'list_unassigned_users()', 'add_department_member(uuid, text, text, text)',
     'link_pending_member(uuid, uuid)', 'assign_unassigned_user(uuid, uuid, text)', 'list_teacher_names(uuid[])', 'list_attendance_teachers(uuid)',
-    'students_recorded_elsewhere(date, uuid[])',
+    'students_recorded_elsewhere(date, uuid[])', 'create_department(text)', 'move_department(uuid, integer)',
     'class_month_stats(date, uuid)', 'student_month_stats(uuid, date, uuid)',
     'attendance_trend(date, date, text, uuid)'
   ] loop

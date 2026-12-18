@@ -32,6 +32,7 @@ export default async function LoginPage({
   }
   if (access?.status === 'ok') redirect(nextPath);
   if (access?.status === 'pending') redirect('/pending');
+  if (access?.status === 'noDepartment') redirect('/settings');
 
   // 로그인은 되어 있지만 차단된 계정(예: 교회 관리자가 막은 계정의 남은 세션)
   const blocked = access?.status === 'blocked';

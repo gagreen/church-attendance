@@ -16,7 +16,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(116);
+select plan(164);
 
 -- 픽스처(postgres 권한): 학생 25명 전원의 출석 1건씩, 청소년부 1반·초등부 사랑반 주간 총평 1건씩
 insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
@@ -173,6 +173,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111108","role":"authenticated"}', true);
 select is((select count(*) from students), 0::bigint, '첫 로그인 전: 사전 등록만으로는 권한 없음');
 select lives_ok($$ select register_self() $$, '첫 로그인: register_self 호출');
+select is((select count(*) from teachers where id = auth.uid()), 1::bigint, '첫 로그인: 계정 행 생성(teachers 컬럼 권한과 무관)');
 select is((select count(*) from students), 20::bigint, '첫 로그인: 사전 등록 소속이 연결되어 바로 조회 가능');
 select is(
   (select count(*) from teacher_attendance where member_id = '44444444-4444-4444-4444-444444444408'), 1::bigint,
@@ -472,6 +473,171 @@ select is(
 select ok(
   not has_function_privilege('anon', 'students_recorded_elsewhere(date, uuid[])', 'execute'),
   '이전 부서 기록 판정: anon 실행 불가');
+
+-- ===== 부서 관리·계정 관리(교회 관리자 전용) =====
+-- 부서 생성·이름·순서·활성, 교회 관리자 지정·계정 차단은 교회 관리자만. 부서 관리자·교사·차단된 교회 관리자는 거부.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select lives_ok($$ select create_department('영아부') $$, '교회 관리자: 부서 생성 가능(create_department)');
+select throws_ok(
+  $$ insert into departments (name) values ('유치부') $$,
+  '42501', null, '교회 관리자: 부서 직접 insert 불가(create_department로만)');
+select throws_ok($$ select create_department('  영아부 ') $$, '23505', null, '부서 이름 중복(앞뒤 공백 무시) 거부');
+select lives_ok(
+  $$ update departments set name = '영아부2', is_active = false where name = '영아부' $$,
+  '교회 관리자: 부서 이름·활성 직접 변경 가능');
+select throws_ok(
+  $$ update departments set sort_order = 11 where name = '영아부2' $$,
+  '42501', null, '교회 관리자: sort_order 직접 update 불가(move_department로만)');
+select is(
+  (select count(*) from departments where name = '영아부2' and not is_active and sort_order = 2), 1::bigint,
+  '교회 관리자: 비활성 부서도 조회');
+select lives_ok(
+  $$ update teachers set is_church_admin = true where id = '11111111-1111-1111-1111-111111111106' $$,
+  '교회 관리자: 다른 계정을 교회 관리자로 지정 가능');
+select lives_ok(
+  $$ update teachers set is_church_admin = false where id = '11111111-1111-1111-1111-111111111106' $$,
+  '교회 관리자: 다른 교회 관리자가 있으면 해제 가능');
+select throws_ok(
+  $$ update teachers set is_church_admin = false where id = '11111111-1111-1111-1111-111111111101' $$,
+  'P0001', null, '교회 관리자: 본인이 마지막이면 본인 해제 불가');
+select throws_ok(
+  $$ update teachers set is_active = false where id = '11111111-1111-1111-1111-111111111101' $$,
+  'P0001', 'cannot_block_self', '교회 관리자: 본인 차단 불가');
+select throws_ok(
+  $$ update teachers set email = 'x@example.com' where id = '11111111-1111-1111-1111-111111111103' $$,
+  '42501', null, '교회 관리자: 계정 email 수정 불가(컬럼 권한)');
+select throws_ok(
+  $$ update teachers set name = '바꾼 이름' where id = '11111111-1111-1111-1111-111111111103' $$,
+  '42501', null, '교회 관리자: 계정 name 수정 불가(컬럼 권한)');
+select throws_ok(
+  $$ update teachers set id = gen_random_uuid() where id = '11111111-1111-1111-1111-111111111103' $$,
+  '42501', null, '교회 관리자: 계정 id 수정 불가(컬럼 권한)');
+select throws_ok(
+  $$ update teachers set created_at = now() where id = '11111111-1111-1111-1111-111111111103' $$,
+  '42501', null, '교회 관리자: 계정 created_at 수정 불가(컬럼 권한)');
+
+-- 부서 추가·순서 변경 함수: 순서 잠금 안에서 맨 뒤 순서를 주고, 인접 부서와 자리를 바꾼 뒤 0..n-1로 다시 매긴다.
+select lives_ok($$ select create_department('  유치부 ') $$, '교회 관리자: create_department로 부서 추가');
+select is((select sort_order from departments where name = '유치부'), 3, 'create_department: 맨 뒤 순서(max + 1)');
+select throws_ok($$ select create_department('유치부') $$, '23505', null, 'create_department: 중복 이름 거부');
+select throws_ok($$ select create_department('   ') $$, '22023', null, 'create_department: 빈 이름 거부');
+select lives_ok(
+  $$ select move_department((select id from departments where name = '유치부'), -1) $$,
+  '교회 관리자: move_department로 한 칸 위');
+select is(
+  (select string_agg(name || ':' || sort_order, ',' order by sort_order) from departments),
+  '청소년부:0,초등부:1,유치부:2,영아부2:3', 'move_department: 자리 교환 후 0..n-1로 다시 매김');
+select throws_ok(
+  $$ select move_department((select id from departments where name = '청소년부'), -1) $$,
+  'P0001', 'cannot_move', 'move_department: 맨 위에서 위로 불가');
+select throws_ok(
+  $$ select move_department((select id from departments where name = '청소년부'), 0) $$,
+  '22023', null, 'move_department: 잘못된 방향 거부');
+
+-- 부서 관리자(정부장)
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select throws_ok(
+  $$ insert into departments (name) values ('유치부') $$,
+  '42501', null, '부서 관리자: 부서 생성 불가');
+select throws_ok(
+  $$ update departments set name = '초등부X' where name = '초등부' $$,
+  '42501', null, '부서 관리자: 자기 부서 이름 변경 불가');
+select throws_ok(
+  $$ update departments set sort_order = 99 where name = '초등부' $$,
+  '42501', null, '부서 관리자: 자기 부서 순서 변경 불가');
+select throws_ok($$ select create_department('소년부') $$, '42501', null, '부서 관리자: create_department 불가');
+select lives_ok(
+  $$ update departments set show_late_button = false, age_display = 'months', updated_by = auth.uid() where name = '초등부' $$,
+  '부서 관리자: 컬럼 권한 축소 후에도 부서 설정 수정 가능');
+select is(
+  (select show_late_button::text || age_display from departments where name = '초등부'), 'falsemonths',
+  '부서 관리자: 부서 설정 수정 반영');
+select throws_ok(
+  $$ select move_department('66666666-6666-6666-6666-666666666602', -1) $$,
+  '42501', null, '부서 관리자: move_department 불가');
+-- 소속 연결(teacher_id·department_id)은 함수로만. 직접 쓰기 권한이 없다. 정상 관리 흐름은 그대로 된다.
+select is(
+  add_department_member('66666666-6666-6666-6666-666666666602', '권한점검', 'grant-check@example.com', 'teacher'), 'pending',
+  '부서 관리자: 사전 등록 가능');
+select throws_ok(
+  $$ update teacher_departments set teacher_id = '11111111-1111-1111-1111-111111111107'
+     where email = 'grant-check@example.com' $$,
+  '42501', null, '부서 관리자: 사전 등록 행 teacher_id 직접 변경 불가');
+select throws_ok(
+  format($$ update teacher_departments set department_id = %L where email = 'grant-check@example.com' $$,
+         current_setting('test.youth_dept')),
+  '42501', null, '부서 관리자: 소속 department_id 직접 변경 불가');
+select throws_ok(
+  $$ insert into teacher_departments (department_id, name, role)
+     values ('66666666-6666-6666-6666-666666666602', '직접', 'teacher') $$,
+  '42501', null, '부서 관리자: 소속 직접 insert 불가');
+select is(
+  (select coalesce(teacher_id::text, 'null') || ' ' || department_id::text
+   from teacher_departments where email = 'grant-check@example.com'),
+  'null 66666666-6666-6666-6666-666666666602', '부서 관리자: 사전 등록 행 연결·부서는 바뀌지 않음');
+select lives_ok(
+  $$ update teacher_departments set name = '권한점검2', email = 'grant-check2@example.com'
+     where email = 'grant-check@example.com' $$,
+  '부서 관리자: 사전 등록 이름·이메일 수정 가능');
+select lives_ok(
+  $$ delete from teacher_departments where email = 'grant-check2@example.com' $$,
+  '부서 관리자: 사전 등록 삭제 가능');
+select lives_ok(
+  $$ update teacher_departments set is_active = false where id = '44444444-4444-4444-4444-444444444412' $$,
+  '부서 관리자: 소속 비활성화 가능');
+select lives_ok(
+  $$ update teacher_departments set is_active = true, role = 'pastor' where id = '44444444-4444-4444-4444-444444444412' $$,
+  '부서 관리자: 소속 재활성화·역할 변경 가능');
+select lives_ok(
+  $$ update teacher_departments set role = 'teacher' where id = '44444444-4444-4444-4444-444444444412' $$,
+  '부서 관리자: 역할 되돌리기 가능');
+select is(
+  (select is_active::text || role || coalesce(teacher_id::text, '')
+   from teacher_departments where id = '44444444-4444-4444-4444-444444444412'),
+  'trueteacher11111111-1111-1111-1111-111111111102', '부서 관리자: 소속 수정 반영(연결은 유지)');
+select is(
+  (select count(*) from teacher_departments where email like 'grant-check%'), 0::bigint,
+  '부서 관리자: 사전 등록 삭제 반영');
+select ok(
+  not exists (select 1 from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'),
+  'anon: public 테이블 권한 없음');
+update departments set is_active = true where name = '영아부2';
+update teachers set is_church_admin = true where id = '11111111-1111-1111-1111-111111111106';
+update teachers set is_active = false where id = '11111111-1111-1111-1111-111111111102';
+
+-- 교사(김교사)
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select throws_ok(
+  $$ insert into departments (name) values ('유치부') $$,
+  '42501', null, '교사: 부서 생성 불가');
+update teachers set is_active = false where id = '11111111-1111-1111-1111-111111111103';
+update teachers set is_church_admin = true where id = '11111111-1111-1111-1111-111111111102';
+reset role;
+select is((select is_active from departments where name = '영아부2'), false, '부서 관리자: 다른 부서 재활성화 불가(0행)');
+select is(
+  (select count(*) from teachers
+   where id in ('11111111-1111-1111-1111-111111111102', '11111111-1111-1111-1111-111111111103', '11111111-1111-1111-1111-111111111106')
+     and (is_church_admin or not is_active)), 0::bigint,
+  '부서 관리자·교사: 교회 관리자 지정·계정 차단 불가(0행)');
+
+-- 차단된 교회 관리자: 권한을 모두 잃는다.
+select set_config('request.jwt.claims', '', true);
+update teachers set is_church_admin = true where id = '11111111-1111-1111-1111-111111111106';
+update teachers set is_active = false where id = '11111111-1111-1111-1111-111111111106';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select throws_ok(
+  $$ insert into departments (name) values ('유치부') $$,
+  '42501', null, '차단된 교회 관리자: 부서 생성 불가');
+update teachers set is_active = true where id = '11111111-1111-1111-1111-111111111106';
+reset role;
+select is((select is_active from teachers where id = '11111111-1111-1111-1111-111111111106'), false,
+  '차단된 교회 관리자: 본인 차단 해제 불가');
+select set_config('request.jwt.claims', '', true);
+update teachers set is_active = true, is_church_admin = false where id = '11111111-1111-1111-1111-111111111106';
+delete from departments where name in ('영아부2', '유치부');
+update departments set show_late_button = true, age_display = 'grade' where name = '초등부';
 
 -- ===== DB 제약·트리거 =====
 select throws_ok(

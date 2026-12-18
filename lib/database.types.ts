@@ -576,6 +576,7 @@ export type Database = {
           worship_count: number
         }[]
       }
+      create_department: { Args: { p_name: string }; Returns: string }
       dept_role: { Args: { p_department_id: string }; Returns: string }
       is_church_admin: { Args: never; Returns: boolean }
       link_pending_member: {
@@ -606,6 +607,10 @@ export type Database = {
           id: string
           name: string
         }[]
+      }
+      move_department: {
+        Args: { p_department_id: string; p_direction: number }
+        Returns: undefined
       }
       register_self: { Args: never; Returns: undefined }
       student_month_stats: {

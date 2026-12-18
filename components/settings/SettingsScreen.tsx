@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import type { ChurchAdminData } from '@/app/actions/churchAdmin';
 import type { MasterManagementData } from '@/app/actions/settings';
 import { ClassesTab } from './ClassesTab';
+import { DepartmentsTab } from './DepartmentsTab';
 import { GlobalSettings } from './GlobalSettings';
 import { StudentsTab } from './StudentsTab';
 import { TeachersTab } from './TeachersTab';
@@ -13,22 +15,34 @@ const TABS = [
   { key: 'students', label: '학생' },
   { key: 'classes', label: '반' },
 ] as const;
+const DEPARTMENTS_TAB = { key: 'departments', label: '부서' } as const;
 
-type TabKey = (typeof TABS)[number]['key'];
+type TabKey = (typeof TABS)[number]['key'] | typeof DEPARTMENTS_TAB.key;
 
 // 현재 부서의 마스터 관리(교사·학생·반) + 부서 설정. 데이터는 서버 페이지가 내려주고, 각 액션이 revalidatePath('/settings')로
 // 저장 후 이 props를 새로 받아오게 한다(화면이 로컬 사본을 들고 있지 않는다).
-export function SettingsScreen({ data }: { data: MasterManagementData }) {
-  const [tab, setTab] = useState<TabKey>('teachers');
+// churchAdmin: 교회 관리자에게만 있는 부서 탭 데이터. data가 null이면(활성 부서 없음) 부서 탭만 보인다.
+export function SettingsScreen({
+  data,
+  churchAdmin,
+}: {
+  data: MasterManagementData | null;
+  churchAdmin: ChurchAdminData | null;
+}) {
+  const tabs = [...(data ? TABS : []), ...(churchAdmin ? [DEPARTMENTS_TAB] : [])];
+  const [selectedTab, setTab] = useState<TabKey>(tabs[0]?.key ?? 'teachers');
+  const tab = tabs.some((t) => t.key === selectedTab) ? selectedTab : tabs[0]?.key;
   const toast = useToast();
 
   return (
-    <DepartmentIdContext.Provider value={data.departmentId}>
+    <DepartmentIdContext.Provider value={data?.departmentId ?? ''}>
       <div className="flex flex-1 flex-col">
         <div className="sticky top-0 z-10 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-          <p className="mx-auto w-full max-w-3xl px-4 pt-2 text-xs text-zinc-500">{data.departmentName} 관리</p>
+          <p className="mx-auto w-full max-w-3xl px-4 pt-2 text-xs text-zinc-500">
+            {data ? `${data.departmentName} 관리` : '활성 부서가 없습니다. 부서를 추가하거나 다시 활성화해 주세요.'}
+          </p>
           <div role="tablist" aria-label="마스터 관리" className="mx-auto flex w-full max-w-3xl gap-1 px-4 py-2">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.key}
                 type="button"
@@ -55,7 +69,7 @@ export function SettingsScreen({ data }: { data: MasterManagementData }) {
           aria-labelledby={`tab-${tab}`}
           className="mx-auto w-full max-w-3xl flex-1 px-4 py-3 pb-16"
         >
-          {tab === 'teachers' && (
+          {data && tab === 'teachers' && (
             <>
               <TeachersTab
                 members={data.members}
@@ -67,7 +81,7 @@ export function SettingsScreen({ data }: { data: MasterManagementData }) {
               <GlobalSettings settings={data.settings} showToast={toast.show} />
             </>
           )}
-          {tab === 'students' && (
+          {data && tab === 'students' && (
             <StudentsTab
               students={data.students}
               classes={data.classes}
@@ -75,7 +89,8 @@ export function SettingsScreen({ data }: { data: MasterManagementData }) {
               showToast={toast.show}
             />
           )}
-          {tab === 'classes' && <ClassesTab classes={data.classes} showToast={toast.show} />}
+          {data && tab === 'classes' && <ClassesTab classes={data.classes} showToast={toast.show} />}
+          {churchAdmin && tab === 'departments' && <DepartmentsTab data={churchAdmin} showToast={toast.show} />}
         </div>
 
         {toast.node}

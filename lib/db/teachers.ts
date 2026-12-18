@@ -321,3 +321,64 @@ async function replaceTeacherClasses(teacherId: string, departmentId: string, cl
     if (removeError) throw new Error(`teacher_classes 삭제 실패: ${removeError.message}`);
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// 계정 관리(교회 관리자 전용): 교회 관리자 지정·해제, 계정 차단·해제
+// ---------------------------------------------------------------------------------------------
+
+export type AccountAdminRow = {
+  id: string;
+  name: string;
+  email: string;
+  isActive: boolean;
+  isChurchAdmin: boolean;
+  // 활성 소속의 부서 이름과 역할(비활성 부서 포함, 부서 이름순). 확인 창에 영향 범위로 보여준다.
+  memberships: { departmentName: string; departmentActive: boolean; role: TeacherRole }[];
+};
+
+// 모든 계정(교회 관리자는 teachers 전체를 조회할 수 있다). 이름 가나다순.
+export async function listAccountsForChurchAdmin(): Promise<AccountAdminRow[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('teachers')
+    .select('id, name, email, is_active, is_church_admin, teacher_departments(role, is_active, departments(name, is_active))');
+  if (error) throw new Error(`teachers 조회 실패: ${error.message}`);
+
+  return (data ?? [])
+    .map((t) => ({
+      id: t.id,
+      name: t.name,
+      email: t.email,
+      isActive: t.is_active,
+      isChurchAdmin: t.is_church_admin,
+      memberships: t.teacher_departments
+        .filter((m) => m.is_active && m.departments)
+        .map((m) => ({
+          departmentName: m.departments!.name,
+          departmentActive: m.departments!.is_active,
+          role: m.role as TeacherRole,
+        }))
+        .sort((a, b) => a.departmentName.localeCompare(b.departmentName, 'ko')),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+}
+
+export async function updateAccountRow(
+  teacherId: string,
+  patch: { isChurchAdmin?: boolean; isActive?: boolean }
+): Promise<void> {
+  const supabase = await createClient();
+  const update: TablesUpdate<'teachers'> = {};
+  if (patch.isChurchAdmin !== undefined) update.is_church_admin = patch.isChurchAdmin;
+  if (patch.isActive !== undefined) update.is_active = patch.isActive;
+
+  const { data, error } = await supabase.from('teachers').update(update).eq('id', teacherId).select('id');
+  if (error) {
+    if (error.message.includes('last_active_church_admin')) {
+      throw new UserFacingError('활성 교회 관리자는 최소 1명이 있어야 합니다. 다른 교회 관리자를 먼저 지정해 주세요.');
+    }
+    if (error.message.includes('cannot_block_self')) throw new UserFacingError('본인 계정은 차단할 수 없습니다.');
+    throw new Error(`teachers 수정 실패: ${error.message}`);
+  }
+  assertAffected(data, 'teachers 수정');
+}

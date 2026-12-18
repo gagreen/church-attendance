@@ -16,7 +16,7 @@
 3. Authentication → URL Configuration에 로컬(`http://localhost:3000`)과 프로덕션(Vercel 도메인) 리디렉션 URL을 모두 추가.
 4. Database → Extensions에서 `pgcrypto`(uuid 생성용) 활성화 확인 — Supabase는 기본으로 켜져 있는 경우가 많지만 확인 필요.
 5. 로컬에서 `supabase init` → `supabase link --project-ref <project-ref>` 후, 아래 스키마를 `supabase/migrations/0001_init.sql`로 작성하고 `supabase db push`.
-6. 최초 교회 관리자 지정 — 본인이 앱에 Google 로그인을 한 번 하면 `register_self()`가 `teachers` 행을 만든다(이때는 소속이 없어 대기 화면). 그다음 SQL Editor에서 `is_church_admin = true`를 1회 설정한다(예시 SQL: [auth-setup.md](auth-setup.md#3-최초-교회-관리자-지정)). 이후 부서 생성·교사 배정은 앱에서 한다.
+6. 최초 교회 관리자 지정 — 본인이 앱에 Google 로그인을 한 번 하면 `register_self()`가 `teachers` 행을 만든다(이때는 소속이 없어 대기 화면). 그다음 SQL Editor에서 `is_church_admin = true`를 1회 설정한다(예시 SQL: [auth-setup.md](auth-setup.md#3-최초-교회-관리자-지정)). 이후 부서 생성(설정 > `부서` 탭)·교사 배정은 앱에서 한다.
 
 ## 테이블 스키마
 
@@ -158,7 +158,7 @@ create table class_review_replies (
 ### 컬럼 설명이 필요한 부분
 
 - `teacher_departments.role`: 그 부서에서의 역할. `admin`(부서 관리자 — 그 부서의 교사·학생·반·설정 관리), `teacher`(그 부서 `teachers_can_view_all`이 켜져 있으면 부서 전체 반, 꺼져 있으면 `teacher_classes` 담당 반 조회·수정), `pastor`(목사님 — 그 부서 모든 학생의 출석·코멘트·메모 조회·수정, 반·학생 마스터와 총평 본문은 쓰기 불가, 총평 답글 작성). 한 사람이 부서마다 다른 역할로 여러 부서에 속할 수 있다(겸임).
-- `teachers.is_church_admin`: 교회 관리자. 모든 부서에서 `admin`으로 취급되고, 소속이 없어도 앱에 들어올 수 있고, 모든 활성 부서를 헤더에서 골라 들어간다. 활성 교회 관리자는 최소 1명(`teachers_guard_last_church_admin_trigger`, `last_active_church_admin` 예외).
+- `teachers.is_church_admin`: 교회 관리자. 모든 부서에서 `admin`으로 취급되고, 소속이 없어도 앱에 들어올 수 있고, 모든 활성 부서를 헤더에서 골라 들어간다. 활성 교회 관리자는 최소 1명(`teachers_guard_last_church_admin_trigger`, `last_active_church_admin` 예외). 같은 트리거가 본인 계정 차단도 거부한다(`cannot_block_self`).
 - `teachers.is_active`: 계정 차단(스팸 계정 숨김 등). 차단되면 소속이 있어도 모든 헬퍼가 권한 없음으로 판단한다. 부서 단위 비활성화는 `teacher_departments.is_active`로 한다(0012 이관 때 기존 비활성 교사는 소속 비활성으로 옮기고 계정은 활성으로 되돌렸다).
 - 사전 등록(`teacher_departments.teacher_id is null`): 부서 관리자가 아직 로그인하지 않은 교사를 이름(+이메일 선택)으로 등록한 행. 즉시 교사 출석 대상이 되지만 권한은 없다. 그 이메일로 첫 로그인하면 `register_self()`가 `teacher_id`를 채워 연결한다. 이메일이 없거나 다른 이메일로 로그인한 경우 `link_pending_member()`로 수동 연결한다. 사전 등록은 `teacher` 역할만 허용한다.
 - 소속을 비활성화해도 `teacher_classes` 매핑은 남긴다. 비활성 소속은 `dept_role`이 권한을 주지 않으므로 매핑이 남아도 접근할 수 없고, 다시 켜면 담당 반이 그대로 돌아온다. 출석 기록이 있는 소속은 지울 수 없다(`teacher_attendance.member_id` on delete restrict) — 비활성화한다.
@@ -194,9 +194,9 @@ create table class_review_replies (
 
 | 테이블 | 조회 | 쓰기 |
 | --- | --- | --- |
-| `departments` | 그 부서에 역할이 있는 사람 | update: 그 부서 admin(이름·순서·활성은 교회 관리자만) / insert·delete: 교회 관리자 |
+| `departments` | 그 부서에 역할이 있는 사람 | update: 그 부서 admin(이름·활성은 교회 관리자만, 트리거). GRANT는 `name`·`is_active`·`age_display`·`teachers_can_view_all`·`show_late_button`·`updated_by` 컬럼만 / 추가·순서(`sort_order`) 변경은 `create_department`·`move_department`로만(직접 insert·delete 권한 없음, 삭제는 하지 않고 비활성화) |
 | `teacher_departments` | 본인 행(차단 계정 제외), 그 부서 admin | insert는 함수로만(`add_department_member`). update(`name`·`email`·`role`·`is_active` 컬럼만 GRANT): 그 부서 admin. delete: 그 부서 admin, 사전 등록 행만 |
-| `teachers` | 본인, 교회 관리자, 그 사람이 속한 부서의 admin | insert는 `register_self()`로만, update는 교회 관리자 |
+| `teachers` | 본인, 교회 관리자, 그 사람이 속한 부서의 admin | insert는 `register_self()`로만, update는 교회 관리자(`is_active`·`is_church_admin` 컬럼만 GRANT — id·email·name·created_at은 바꿀 수 없다) |
 | `classes` | 그 부서에 역할이 있는 사람 | 그 부서 admin |
 | `teacher_classes` | 본인 행(차단 계정 제외), 반 부서의 admin | 반 부서의 admin |
 | `students` | `can_view_class` | 반 부서의 admin(다른 부서 반으로 옮기려면 두 부서 모두 admin) |
@@ -205,7 +205,23 @@ create table class_review_replies (
 | `class_weekly_reviews` | `can_view_class` | `can_access_class`(목사님 제외) |
 | `class_review_replies` | 부모 총평 반 기준 `can_view_class` | insert: 본인 명의 + 총평 반 부서의 pastor / delete: 본인 답글 |
 
-함수: `register_self()`(로그인마다 호출 — 본인 계정 행 생성 + 이메일로 사전 등록 연결), `list_unassigned_users()`(부서·교회 관리자만, 활성 소속 없는 사용자의 id·이름·현재 확인된 Auth 이메일·가입 시각), `add_department_member(dept, name, email, role)`(이미 로그인한 이메일이면 연결된 소속 `'linked'`, 아니면 사전 등록 `'pending'`), `link_pending_member(member, user)`(사전 등록을 배정 대기 사용자에게 수동 연결), `assign_unassigned_user(dept, user, role)`(배정 대기 목록에서 고른 사용자를 사용자 id로 추가 — 이메일로 다시 찾지 않는다), `list_attendance_teachers(dept)`(교사 출석 대상 명단 — 소속 id·이름·담당 반·로그인 전 여부만), `list_teacher_names(ids)`(호출자가 볼 수 있는 총평·답글·메모의 작성자 이름만), `students_recorded_elsewhere(date, student_ids)`(호출자가 현재 반 출석을 쓸 수 있는(`can_view_class`) 학생 중 같은 날짜에 다른 부서 반으로 기록된 출석이 있는 학생 id만 — 반 이동 학생의 이전 부서 기록을 출석 입력에서 덮어쓰지 않게 하는 판정용, 이전 부서·상태·코멘트는 주지 않음). 연결은 그 시점 `auth.users`의 확인된 이메일(소문자, `email_confirmed_at` not null)과 활성 계정 기준이며, 차단된 계정은 자동·이메일 연결하지 않는다. 마지막 교회 관리자 보호 트리거는 `pg_advisory_xact_lock`으로 동시 해제를 직렬화한다. 통계 함수 `class_month_stats(month, dept)`·`student_month_stats(class, month, dept)`·`attendance_trend(from, to, unit, dept)`는 security invoker라 호출자 RLS가 그대로 적용되고, 반 목록은 부서와 `can_view_class`로 거른다.
+테이블 권한(GRANT): `0012`가 모든 public 테이블에서 anon·authenticated 권한을 먼저 회수하고(클라우드는 새 테이블에 전체 권한을 기본으로 준다), authenticated에 select와 앱이 쓰는 쓰기만 다시 준다. update는 컬럼 단위다(upsert는 보내는 컬럼 전부에 update 권한이 필요하다). anon은 테이블 권한이 없다.
+
+| 테이블 | insert | update 컬럼 | delete |
+| --- | --- | --- | --- |
+| `departments` | — (`create_department`) | name, is_active, age_display, teachers_can_view_all, show_late_button, updated_by | — |
+| `teacher_departments` | — (함수) | name, email, role, is_active | O |
+| `teachers` | — (`register_self`) | is_active, is_church_admin | — |
+| `classes` | O | name, is_active | — |
+| `teacher_classes` | O | — | O |
+| `students` | O | name, class_id, birth_date, grade_offset, is_active | — |
+| `attendance` | O | date, class_id, student_id, status, comment, recorded_by, last_modified_by | — |
+| `student_notes` | O | — | O |
+| `teacher_attendance` | O | date, member_id, status, comment, recorded_by, last_modified_by | — |
+| `class_weekly_reviews` | O | week_start, class_id, body, recorded_by, last_modified_by | — |
+| `class_review_replies` | O | — | O |
+
+함수: `register_self()`(로그인마다 호출 — 본인 계정 행 생성 + 이메일로 사전 등록 연결), `list_unassigned_users()`(부서·교회 관리자만, 활성 소속 없는 사용자의 id·이름·현재 확인된 Auth 이메일·가입 시각), `add_department_member(dept, name, email, role)`(이미 로그인한 이메일이면 연결된 소속 `'linked'`, 아니면 사전 등록 `'pending'`), `link_pending_member(member, user)`(사전 등록을 배정 대기 사용자에게 수동 연결), `assign_unassigned_user(dept, user, role)`(배정 대기 목록에서 고른 사용자를 사용자 id로 추가 — 이메일로 다시 찾지 않는다), `list_attendance_teachers(dept)`(교사 출석 대상 명단 — 소속 id·이름·담당 반·로그인 전 여부만), `list_teacher_names(ids)`(호출자가 볼 수 있는 총평·답글·메모의 작성자 이름만), `create_department(name)`·`move_department(dept, direction)`(교회 관리자 전용, 부서 추가 시 맨 뒤 순서 할당과 한 칸 이동을 같은 advisory lock 안의 한 트랜잭션에서 처리 — 이동 후 전체 순서를 0..n-1로 다시 매긴다), `students_recorded_elsewhere(date, student_ids)`(호출자가 현재 반 출석을 쓸 수 있는(`can_view_class`) 학생 중 같은 날짜에 다른 부서 반으로 기록된 출석이 있는 학생 id만 — 반 이동 학생의 이전 부서 기록을 출석 입력에서 덮어쓰지 않게 하는 판정용, 이전 부서·상태·코멘트는 주지 않음). 연결은 그 시점 `auth.users`의 확인된 이메일(소문자, `email_confirmed_at` not null)과 활성 계정 기준이며, 차단된 계정은 자동·이메일 연결하지 않는다. 마지막 교회 관리자 보호 트리거는 `pg_advisory_xact_lock`으로 동시 해제를 직렬화한다. 통계 함수 `class_month_stats(month, dept)`·`student_month_stats(class, month, dept)`·`attendance_trend(from, to, unit, dept)`는 security invoker라 호출자 RLS가 그대로 적용되고, 반 목록은 부서와 `can_view_class`로 거른다.
 
 정책을 추가/수정할 때마다 교사·관리자·목사님·배정 대기 계정으로, 그리고 `teachers_can_view_all`을 켠 상태/끈 상태 양쪽에서 실제 조회·쓰기 동작을 확인한다 — RLS는 조건을 하나만 잘못 걸어도 "테이블은 있는데 아무것도 안 보이는" 문제가 조용히 발생한다. 핵심 케이스는 `supabase/tests/rls.test.sql`에 있다.
 

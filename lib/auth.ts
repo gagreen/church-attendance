@@ -3,6 +3,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import {
+  type Account,
   findAccountById,
   listActiveDepartments,
   listMyMemberships,
@@ -33,6 +34,8 @@ export type Access =
   | { status: 'blocked'; email: string | undefined }
   // 로그인은 됐지만 활성 부서 소속이 없음(배정 대기)
   | { status: 'pending'; email: string | undefined }
+  // 교회 관리자인데 활성 부서가 하나도 없음. 부서를 만들거나 다시 켤 수 있도록 설정의 부서 탭만 연다.
+  | { status: 'noDepartment'; account: Account }
   | { status: 'ok'; teacher: Teacher };
 
 // 현재 요청의 접근 상태. Supabase Auth는 Google 계정이면 누구나 로그인에 성공시키므로, 실제 허용 여부는
@@ -54,7 +57,7 @@ export const getAccess = cache(async (): Promise<Access> => {
     ? (await listActiveDepartments()).map((department) => ({ department, role: 'admin' }))
     : await listMyMemberships(account.id);
   const current = pickCurrentDepartment(memberships, (await cookies()).get(DEPARTMENT_COOKIE)?.value);
-  if (!current) return { status: 'pending', email: account.email };
+  if (!current) return account.isChurchAdmin ? { status: 'noDepartment', account } : { status: 'pending', email: account.email };
 
   return {
     status: 'ok',
@@ -75,6 +78,7 @@ export async function requireTeacher(): Promise<Teacher> {
   const access = await getAccess();
   if (access.status === 'ok') return access.teacher;
   if (access.status === 'pending') redirect('/pending');
+  if (access.status === 'noDepartment') redirect('/settings');
   redirect(access.status === 'blocked' ? '/login?error=blocked' : '/login');
 }
 
@@ -95,6 +99,17 @@ export async function requireDepartmentAdmin(departmentId: unknown): Promise<Tea
   if (membership?.role !== 'admin') return null;
   return { ...teacher, department: membership.department, role: 'admin' };
 }
+
+// 교회 관리자 전용(부서 생성·수정, 교회 관리자 지정, 계정 차단) 액션의 가드. 활성 부서가 없어도 통과한다.
+// 배정 대기·차단·미로그인은 requireTeacher처럼 다른 화면으로 보내고, 그 외 교회 관리자가 아니면 null.
+export async function requireChurchAdmin(): Promise<Account | null> {
+  const access = await getAccess();
+  if (access.status === 'noDepartment') return access.account;
+  const teacher = await requireTeacher();
+  return teacher.isChurchAdmin ? { id: teacher.id, email: teacher.email, name: teacher.name, isActive: true, isChurchAdmin: true } : null;
+}
+
+export const CHURCH_ADMIN_ERROR = { ok: false, error: '교회 관리자만 할 수 있습니다. 새로고침해 주세요.' } as const;
 
 export const DEPARTMENT_ADMIN_ERROR = { ok: false, error: '이 부서의 관리 권한이 없습니다. 새로고침해 주세요.' } as const;
 
