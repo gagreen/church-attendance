@@ -1,7 +1,9 @@
+import type { EmailOtpType } from '@supabase/supabase-js';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { MUST_CHANGE_PASSWORD, clearMustChangePassword } from '@/lib/db/authUsers';
 import {
   type Account,
   findAccountById,
@@ -32,6 +34,8 @@ export type Access =
   | { status: 'unauthenticated' }
   // 교회 관리자가 막은 계정(teachers.is_active = false)
   | { status: 'blocked'; email: string | undefined }
+  // 관리자가 임시 비밀번호로 재설정한 계정. 본인이 새 비밀번호로 바꿀 때까지 비밀번호 변경 화면만 연다.
+  | { status: 'mustChangePassword'; email: string | undefined }
   // 로그인은 됐지만 활성 부서 소속이 없음(배정 대기)
   | { status: 'pending'; email: string | undefined }
   // 교회 관리자인데 활성 부서가 하나도 없음. 부서를 만들거나 다시 켤 수 있도록 설정의 부서 탭만 연다.
@@ -52,6 +56,8 @@ export const getAccess = cache(async (): Promise<Access> => {
   const account = await findAccountById(user.id);
   if (!account) return { status: 'pending', email: user.email };
   if (!account.isActive) return { status: 'blocked', email: account.email };
+  // getUser()는 Auth 서버의 최신 사용자 정보라 플래그 변경이 JWT 갱신을 기다리지 않고 바로 반영된다.
+  if (user.app_metadata?.[MUST_CHANGE_PASSWORD] === true) return { status: 'mustChangePassword', email: account.email };
 
   const memberships: Membership[] = account.isChurchAdmin
     ? (await listActiveDepartments()).map((department) => ({ department, role: 'admin' }))
@@ -79,6 +85,7 @@ export async function requireTeacher(): Promise<Teacher> {
   if (access.status === 'ok') return access.teacher;
   if (access.status === 'pending') redirect('/pending');
   if (access.status === 'noDepartment') redirect('/settings');
+  if (access.status === 'mustChangePassword') redirect('/account/password');
   redirect(access.status === 'blocked' ? '/login?error=blocked' : '/login');
 }
 
@@ -146,22 +153,105 @@ export async function startGoogleSignIn(
 }
 
 export type SignInFailure = 'auth_failed' | 'blocked';
+export type PasswordSignInFailure = SignInFailure | 'invalid_credentials' | 'email_not_confirmed';
 
-// 로컬 시드 계정 공통 비밀번호(supabase/seed.sql). 프로덕션 계정은 비밀번호가 없어 이 값으로는 로그인되지 않는다.
+// 로컬 시드 계정 공통 비밀번호(supabase/seed.sql). 프로덕션에는 이 비밀번호의 계정이 없다.
 const SEED_PASSWORD = 'password123';
 
-// 개발 모드 테스트 계정 로그인. 호출 측(Server Action)이 개발 모드·시드 이메일 여부를 먼저 확인한다.
-// 로그인 뒤에는 Google 로그인과 같은 절차(계정 등록·사전 등록 연결·차단 확인)를 거친다.
-export async function signInWithSeedPassword(
-  email: string
-): Promise<{ ok: true } | { ok: false; reason: SignInFailure }> {
+// 이메일·비밀번호 로그인. 로그인 뒤에는 Google 로그인과 같은 절차(계정 등록·사전 등록 연결·차단 확인)를 거친다.
+// 이메일이 없는 것과 비밀번호가 틀린 것은 구분하지 않는다(계정 존재 여부 노출 방지).
+export async function signInWithEmailPassword(
+  email: string,
+  password: string
+): Promise<{ ok: true } | { ok: false; reason: PasswordSignInFailure }> {
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password: SEED_PASSWORD });
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
-    console.error('테스트 계정 로그인 실패:', error.message);
+    if (error.code === 'invalid_credentials') return { ok: false, reason: 'invalid_credentials' };
+    if (error.code === 'email_not_confirmed') return { ok: false, reason: 'email_not_confirmed' };
+    console.error('비밀번호 로그인 실패:', error.code, error.message);
     return { ok: false, reason: 'auth_failed' };
   }
   return finishSignIn();
+}
+
+// 개발 모드 테스트 계정 로그인. 호출 측(Server Action)이 개발 모드·시드 이메일 여부를 먼저 확인한다.
+export async function signInWithSeedPassword(email: string) {
+  return signInWithEmailPassword(email, SEED_PASSWORD);
+}
+
+export type SignUpFailure = 'weak_password' | 'rate_limited' | 'failed';
+
+// 이메일 가입. 확인 메일의 링크(/auth/confirm)를 눌러야 확인된 계정이 되고 로그인할 수 있다.
+// 이미 가입된 이메일이어도 Supabase는 같은 성공 응답을 준다(계정 존재 여부 노출 방지) — 호출 측도 구분하지 않는다.
+// 이름은 raw_user_meta_data.name으로 넘기면 register_self가 계정 이름으로 쓴다.
+export async function signUpWithEmailPassword(params: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<{ ok: true } | { ok: false; reason: SignUpFailure }> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signUp({
+    email: params.email,
+    password: params.password,
+    options: { data: { name: params.name } },
+  });
+  // 확인된 계정이 이미 있으면 설정에 따라 오류로 알려 주기도 한다. 화면은 성공과 같게 보여 존재 여부를 숨긴다.
+  if (error?.code === 'user_already_exists' || error?.code === 'email_exists') return { ok: true };
+  if (error) return { ok: false, reason: toEmailFailure(error) };
+  return { ok: true };
+}
+
+// 가입 확인 메일 다시 보내기. 결과는 이메일 존재 여부와 무관하게 같게 다룬다.
+export async function resendSignUpConfirmation(email: string): Promise<{ ok: true } | { ok: false; reason: SignUpFailure }> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resend({ type: 'signup', email });
+  if (error) return { ok: false, reason: toEmailFailure(error) };
+  return { ok: true };
+}
+
+function toEmailFailure(error: { code?: string; message: string }): SignUpFailure {
+  if (error.code === 'weak_password') return 'weak_password';
+  if (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit') return 'rate_limited';
+  console.error('이메일 인증 요청 실패:', error.code, error.message);
+  return 'failed';
+}
+
+// 확인 메일 링크(token_hash 방식)를 검증해 세션을 만든다. 코드 교환과 달리 가입한 브라우저가 아니어도 된다.
+export async function completeEmailConfirmation(
+  tokenHash: string,
+  type: EmailOtpType
+): Promise<{ ok: true } | { ok: false; reason: SignInFailure | 'link_invalid' }> {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+  if (error) {
+    console.error('확인 링크 검증 실패:', error.code, error.message);
+    return { ok: false, reason: 'link_invalid' };
+  }
+  return finishSignIn();
+}
+
+export type PasswordChangeFailure = 'unauthenticated' | 'same_password' | 'weak_password' | 'failed';
+
+// 본인 비밀번호 변경(현재 비밀번호는 받지 않는다 — 로그인 세션으로 충분). Google로만 쓰던 계정은 이걸로 비밀번호가 생긴다.
+// 관리자 재설정 표시가 있으면 변경 성공 뒤 서버에서 내린다(app_metadata는 본인이 못 바꾼다).
+export async function changeOwnPassword(password: string): Promise<{ ok: true } | { ok: false; reason: PasswordChangeFailure }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, reason: 'unauthenticated' };
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    if (error.code === 'same_password') return { ok: false, reason: 'same_password' };
+    if (error.code === 'weak_password') return { ok: false, reason: 'weak_password' };
+    console.error('비밀번호 변경 실패:', error.code, error.message);
+    return { ok: false, reason: 'failed' };
+  }
+
+  if (user.app_metadata?.[MUST_CHANGE_PASSWORD] === true) await clearMustChangePassword(user.id);
+  return { ok: true };
 }
 
 // OAuth 콜백에서 받은 code를 세션으로 교환한 뒤 로그인 후속 절차를 밟는다.

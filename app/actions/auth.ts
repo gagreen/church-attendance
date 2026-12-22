@@ -1,7 +1,17 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { signInWithSeedPassword, signOutCurrentUser, startGoogleSignIn } from '@/lib/auth';
+import {
+  resendSignUpConfirmation,
+  signInWithEmailPassword,
+  signInWithSeedPassword,
+  signOutCurrentUser,
+  signUpWithEmailPassword,
+  startGoogleSignIn,
+  type SignUpFailure,
+} from '@/lib/auth';
+import { isValidEmail, normalizeEmail } from '@/lib/masterValidation';
+import { parseSignUp } from '@/lib/passwordRules';
 import { safeNextPath } from '@/lib/redirect';
 import { isSeedAccountEmail } from '@/lib/seedAccounts';
 
@@ -52,6 +62,86 @@ export async function signInAsSeedUser(
     };
   }
   redirect(safeNextPath(formData.get('next')));
+}
+
+// unconfirmedEmail: 확인 메일 링크를 아직 안 누른 계정 — 화면이 다시 보내기 버튼을 보여준다.
+export type PasswordSignInState = { error?: string; unconfirmedEmail?: string };
+
+export async function signInWithPassword(
+  _prev: PasswordSignInState,
+  formData: FormData
+): Promise<PasswordSignInState> {
+  const email = normalizeEmail(String(formData.get('email') ?? ''));
+  const password = formData.get('password');
+  if (!isValidEmail(email) || typeof password !== 'string' || password === '') {
+    return { error: '이메일과 비밀번호를 입력해 주세요.' };
+  }
+
+  let result: Awaited<ReturnType<typeof signInWithEmailPassword>>;
+  try {
+    result = await signInWithEmailPassword(email, password);
+  } catch (e) {
+    console.error('비밀번호 로그인 중 예외:', e);
+    result = { ok: false, reason: 'auth_failed' };
+  }
+  if (!result.ok) {
+    if (result.reason === 'email_not_confirmed') {
+      return { error: '가입 확인 메일의 링크를 먼저 눌러 주세요.', unconfirmedEmail: email };
+    }
+    return {
+      error:
+        result.reason === 'invalid_credentials'
+          ? '이메일 또는 비밀번호가 올바르지 않습니다.'
+          : result.reason === 'blocked'
+            ? '교회 관리자가 사용을 막은 계정입니다.'
+            : '로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+    };
+  }
+  redirect(safeNextPath(formData.get('next')));
+}
+
+const EMAIL_FAILURE_MESSAGES: Record<SignUpFailure, string> = {
+  weak_password: '더 안전한 비밀번호를 입력해 주세요.',
+  rate_limited: '메일 발송 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
+  failed: '요청에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+};
+
+// sentTo: 확인 메일을 보낸 이메일. 이미 가입된 이메일이어도 같은 화면을 보여준다(계정 존재 여부 노출 방지).
+export type SignUpState = { error?: string; sentTo?: string };
+
+export async function signUp(_prev: SignUpState, formData: FormData): Promise<SignUpState> {
+  const input = parseSignUp({
+    name: formData.get('name'),
+    email: formData.get('email'),
+    password: formData.get('password'),
+    passwordConfirm: formData.get('passwordConfirm'),
+  });
+  if (!input.ok) return { error: input.error };
+
+  try {
+    const result = await signUpWithEmailPassword(input);
+    if (!result.ok) return { error: EMAIL_FAILURE_MESSAGES[result.reason] };
+  } catch (e) {
+    console.error('가입 중 예외:', e);
+    return { error: EMAIL_FAILURE_MESSAGES.failed };
+  }
+  return { sentTo: input.email };
+}
+
+export type ResendState = { error?: string; sent?: boolean };
+
+export async function resendConfirmation(_prev: ResendState, formData: FormData): Promise<ResendState> {
+  const email = normalizeEmail(String(formData.get('email') ?? ''));
+  if (!isValidEmail(email)) return { error: '이메일 형식이 올바르지 않습니다.' };
+
+  try {
+    const result = await resendSignUpConfirmation(email);
+    if (!result.ok) return { error: EMAIL_FAILURE_MESSAGES[result.reason] };
+  } catch (e) {
+    console.error('확인 메일 재발송 중 예외:', e);
+    return { error: EMAIL_FAILURE_MESSAGES.failed };
+  }
+  return { sent: true };
 }
 
 export async function signOut(): Promise<void> {

@@ -106,6 +106,7 @@ export type MemberAdminRow = {
   isActive: boolean;
   classIds: string[]; // 이 부서 반 중 담당 반. 역할과 무관하게 저장돼 있으며, 화면은 role === 'teacher'일 때만 보여준다.
   attendanceCount: number; // 교사 출석 기록 수. 사전 등록은 0일 때만 삭제할 수 있다
+  canResetPassword: boolean; // 화면 버튼 표시용. 재설정 액션이 DB 함수로 다시 판정한다
 };
 
 export type UnassignedUser = { id: string; name: string; email: string; createdAt: string };
@@ -139,6 +140,7 @@ export async function listMembersForAdmin(departmentId: string): Promise<MemberA
   }
   const recordCount = new Map<string, number>();
   for (const r of records ?? []) recordCount.set(r.member_id, (recordCount.get(r.member_id) ?? 0) + 1);
+  const resettable = await listResettableAccounts(teacherIds);
 
   return (members ?? [])
     .map((m) => ({
@@ -150,6 +152,7 @@ export async function listMembersForAdmin(departmentId: string): Promise<MemberA
       isActive: m.is_active,
       classIds: m.teacher_id ? (classIdsByTeacher.get(m.teacher_id) ?? []) : [],
       attendanceCount: recordCount.get(m.id) ?? 0,
+      canResetPassword: m.teacher_id !== null && resettable.has(m.teacher_id),
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }
@@ -334,6 +337,7 @@ export type AccountAdminRow = {
   isChurchAdmin: boolean;
   // 활성 소속의 부서 이름과 역할(비활성 부서 포함, 부서 이름순). 확인 창에 영향 범위로 보여준다.
   memberships: { departmentName: string; departmentActive: boolean; role: TeacherRole }[];
+  canResetPassword: boolean;
 };
 
 // 모든 계정(교회 관리자는 teachers 전체를 조회할 수 있다). 이름 가나다순.
@@ -343,6 +347,7 @@ export async function listAccountsForChurchAdmin(): Promise<AccountAdminRow[]> {
     .from('teachers')
     .select('id, name, email, is_active, is_church_admin, teacher_departments(role, is_active, departments(name, is_active))');
   if (error) throw new Error(`teachers 조회 실패: ${error.message}`);
+  const resettable = await listResettableAccounts((data ?? []).map((t) => t.id));
 
   return (data ?? [])
     .map((t) => ({
@@ -359,6 +364,7 @@ export async function listAccountsForChurchAdmin(): Promise<AccountAdminRow[]> {
           role: m.role as TeacherRole,
         }))
         .sort((a, b) => a.departmentName.localeCompare(b.departmentName, 'ko')),
+      canResetPassword: resettable.has(t.id),
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }
@@ -381,4 +387,22 @@ export async function updateAccountRow(
     throw new Error(`teachers 수정 실패: ${error.message}`);
   }
   assertAffected(data, 'teachers 수정');
+}
+
+// ---------------------------------------------------------------------------------------------
+// 관리자 임시 비밀번호 재설정 판정(can_reset_password, 호출자 세션 기준)
+// ---------------------------------------------------------------------------------------------
+
+export async function canResetPassword(teacherId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('can_reset_password', { target: teacherId });
+  if (error) throw new Error(`can_reset_password 실패: ${error.message}`);
+  return data === true;
+}
+
+// shortcut: 계정마다 RPC 1회(계정 수십 명 규모라 충분). 수백 명이 되면 배열을 받는 DB 함수로 바꾼다.
+async function listResettableAccounts(teacherIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(teacherIds)];
+  const results = await Promise.all(ids.map(canResetPassword));
+  return new Set(ids.filter((_, i) => results[i]));
 }

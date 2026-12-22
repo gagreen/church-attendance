@@ -13,6 +13,7 @@ import {
   type DepartmentAdminRow,
 } from '@/app/actions/churchAdmin';
 import type { SaveResult } from '@/lib/actionResult';
+import { PasswordResetButton } from './PasswordResetButton';
 import { Field, ROLE_LABELS, SectionHeader, inputClass, primaryButtonClass, secondaryButtonClass, useAction } from './ui';
 
 // 교회 관리자 전용: 부서 추가·이름·순서·활성 + 계정의 교회 관리자 지정과 차단.
@@ -116,6 +117,7 @@ export function DepartmentsTab({ data, showToast }: { data: ChurchAdminData; sho
         currentTeacherId={data.currentTeacherId}
         pending={pending}
         run={run}
+        showToast={showToast}
       />
 
       {form && (
@@ -135,11 +137,13 @@ function AccountsSection({
   currentTeacherId,
   pending,
   run,
+  showToast,
 }: {
   accounts: AccountAdminRow[];
   currentTeacherId: string;
   pending: boolean;
   run: (task: () => Promise<SaveResult>) => Promise<boolean>;
+  showToast: (message: string) => void;
 }) {
   function describe(a: AccountAdminRow): string {
     const memberships = a.memberships.map((m) => `${m.departmentName} ${ROLE_LABELS[m.role]}`).join(', ');
@@ -208,6 +212,15 @@ function AccountsSection({
                   <button type="button" disabled={pending} onClick={() => toggleBlocked(a)} className={secondaryButtonClass}>
                     {a.isActive ? '계정 차단' : '차단 해제'}
                   </button>
+                )}
+                {a.canResetPassword && (
+                  <PasswordResetButton
+                    teacherId={a.id}
+                    name={a.name}
+                    email={a.email}
+                    disabled={pending}
+                    showToast={showToast}
+                  />
                 )}
               </div>
             </li>

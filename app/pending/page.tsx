@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { getAccess, type Access } from '@/lib/auth';
 import { SignOutButton } from '@/components/SignOutButton';
@@ -19,6 +20,7 @@ export default async function PendingPage() {
   if (access?.status === 'noDepartment') redirect('/settings');
   if (access?.status === 'unauthenticated') redirect('/login');
   if (access?.status === 'blocked') redirect('/login?error=blocked');
+  if (access?.status === 'mustChangePassword') redirect('/account/password');
 
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-12">
@@ -40,7 +42,10 @@ export default async function PendingPage() {
             접근 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.
           </p>
         )}
-        <div className="mt-6 flex justify-center">
+        <div className="mt-6 flex items-center justify-center gap-3">
+          <Link href="/account/password" className="text-sm text-zinc-600 underline dark:text-zinc-300">
+            비밀번호 변경
+          </Link>
           <SignOutButton />
         </div>
       </div>

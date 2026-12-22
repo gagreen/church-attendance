@@ -24,6 +24,7 @@ import {
   useAction,
   useDepartmentId,
 } from './ui';
+import { PasswordResetButton } from './PasswordResetButton';
 
 const ROLES: TeacherRole[] = ['teacher', 'admin', 'pastor'];
 
@@ -117,9 +118,20 @@ export function TeachersTab({
                         ? `담당 반: ${classNames(m.classIds, classes)}`
                         : ' '}
                   </p>
-                  <button type="button" onClick={() => setEditing(m)} className={secondaryButtonClass}>
-                    수정
-                  </button>
+                  <div className="flex shrink-0 gap-1.5">
+                    {m.canResetPassword && m.teacherId && (
+                      <PasswordResetButton
+                        teacherId={m.teacherId}
+                        name={m.name}
+                        email={m.email}
+                        disabled={pending}
+                        showToast={showToast}
+                      />
+                    )}
+                    <button type="button" onClick={() => setEditing(m)} className={secondaryButtonClass}>
+                      수정
+                    </button>
+                  </div>
                 </div>
               </li>
             ))}

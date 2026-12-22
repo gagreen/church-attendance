@@ -4,7 +4,7 @@ import type { Database } from '@/lib/database.types';
 
 // 로그인 없이 접근 가능한 경로
 function isPublicPath(pathname: string) {
-  return pathname === '/login' || pathname.startsWith('/auth/');
+  return pathname === '/login' || pathname === '/signup' || pathname.startsWith('/auth/');
 }
 
 export async function updateSession(request: NextRequest) {

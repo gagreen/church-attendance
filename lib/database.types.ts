@@ -561,6 +561,7 @@ export type Database = {
         }[]
       }
       can_access_class: { Args: { target_class_id: string }; Returns: boolean }
+      can_reset_password: { Args: { target: string }; Returns: boolean }
       can_view_class: { Args: { target_class_id: string }; Returns: boolean }
       class_month_stats: {
         Args: { p_department_id: string; p_month: string }

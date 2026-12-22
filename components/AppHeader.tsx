@@ -26,7 +26,10 @@ export function AppHeader({ teacher, current, wide = false }: { teacher: HeaderU
         <div>
           <p className="text-sm font-semibold">교회 출석 관리</p>
           <p className="text-xs text-zinc-500">
-            {teacher.name} · {ROLE_LABELS[teacher.role]}
+            {teacher.name} · {ROLE_LABELS[teacher.role]} ·{' '}
+            <Link href="/account/password" className="underline hover:text-zinc-700 dark:hover:text-zinc-300">
+              비밀번호 변경
+            </Link>
           </p>
           {/* 이용 가능한 부서가 둘 이상일 때만 부서 선택을 보여준다(부서가 하나면 지금 화면과 같게) */}
           {teacher.department && teacher.memberships.length > 1 && (

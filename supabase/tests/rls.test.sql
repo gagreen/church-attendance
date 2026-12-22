@@ -16,7 +16,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(164);
+select plan(178);
 
 -- 픽스처(postgres 권한): 학생 25명 전원의 출석 1건씩, 청소년부 1반·초등부 사랑반 주간 총평 1건씩
 insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
@@ -30,6 +30,54 @@ insert into class_weekly_reviews (id, week_start, class_id, body, recorded_by, l
    '11111111-1111-1111-1111-111111111102', '11111111-1111-1111-1111-111111111102');
 
 select set_config('test.youth_dept', (select id::text from departments where name = '청소년부'), true);
+
+-- ===== 관리자 비밀번호 재설정 판정(can_reset_password) =====
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select is(can_reset_password('11111111-1111-1111-1111-111111111103'), true, '재설정: 교회 관리자 → 교사 가능');
+select is(can_reset_password('11111111-1111-1111-1111-111111111101'), false, '재설정: 본인은 불가');
+select is(can_reset_password('11111111-1111-1111-1111-111111111107'), true, '재설정: 교회 관리자 → 배정 대기 계정 가능');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select is(can_reset_password('11111111-1111-1111-1111-111111111107'), false, '재설정: 부서 관리자 → 배정 대기 계정 불가');
+select is(can_reset_password('11111111-1111-1111-1111-111111111102'), false, '재설정: 부서 관리자 → 한쪽 부서만 관리하는 겸임 교사 불가');
+select is(can_reset_password('11111111-1111-1111-1111-111111111101'), false, '재설정: 부서 관리자 → 교회 관리자 불가');
+select is(can_reset_password('11111111-1111-1111-1111-111111111103'), false, '재설정: 부서 관리자 → 다른 부서 교사 불가');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select is(can_reset_password('11111111-1111-1111-1111-111111111103'), false, '재설정: 교사는 불가');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
+select is(can_reset_password('11111111-1111-1111-1111-111111111103'), false, '재설정: 목사님은 불가');
+reset role;
+
+-- 픽스처: 정부장(...106)을 교회 관리자로, 신규(...107)를 초등부 교사로. 블록 끝에서 되돌린다.
+select set_config('request.jwt.claims', '', true);
+update teachers set is_church_admin = true where id = '11111111-1111-1111-1111-111111111106';
+insert into teacher_departments (id, department_id, teacher_id, name, role) values
+  ('44444444-4444-4444-4444-444444444497', '66666666-6666-6666-6666-666666666602', '11111111-1111-1111-1111-111111111107', '신규', 'teacher');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select is(can_reset_password('11111111-1111-1111-1111-111111111106'), true, '재설정: 교회 관리자 → 다른 교회 관리자 가능');
+reset role;
+select set_config('request.jwt.claims', '', true);
+update teachers set is_church_admin = false where id = '11111111-1111-1111-1111-111111111106';
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select is(can_reset_password('11111111-1111-1111-1111-111111111107'), true, '재설정: 부서 관리자 → 자기 부서에만 소속된 교사 가능');
+reset role;
+update teacher_departments set role = 'admin' where id = '44444444-4444-4444-4444-444444444497';
+set local role authenticated;
+select is(can_reset_password('11111111-1111-1111-1111-111111111107'), false, '재설정: 부서 관리자 → 관리자 소속이 있는 계정 불가');
+reset role;
+update teacher_departments set role = 'teacher' where id = '44444444-4444-4444-4444-444444444497';
+update teachers set is_active = false where id = '11111111-1111-1111-1111-111111111107';
+set local role authenticated;
+select is(can_reset_password('11111111-1111-1111-1111-111111111107'), false, '재설정: 부서 관리자 → 차단 계정 불가');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select is(can_reset_password('11111111-1111-1111-1111-111111111107'), false, '재설정: 교회 관리자 → 차단 계정 불가');
+reset role;
+select set_config('request.jwt.claims', '', true);
+update teachers set is_active = true where id = '11111111-1111-1111-1111-111111111107';
+delete from teacher_departments where id = '44444444-4444-4444-4444-444444444497';
 
 -- ===== 관리자(교회 관리자) =====
 set local role authenticated;
