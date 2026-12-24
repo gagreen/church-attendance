@@ -9,7 +9,7 @@
 | 항목 | 결정 |
 | --- | --- |
 | 위치 | 새 라우트(`/dashboard`)가 아니라 `/statistics`의 서브 탭: `대시보드 \| 주별 \| 월별`. URL은 `/statistics?view=dashboard`. |
-| 대상 | 관리자 전용. 관리자에게는 `대시보드`가 기본 탭이고, 교사·목사님에게는 탭이 보이지 않는다(기존처럼 `주별`이 기본). |
+| 대상 | 모든 역할(관리자·교사·목사님)이 보고, 모두에게 `대시보드`가 기본 탭이다. 집계 함수가 `security invoker`라 반 범위는 RLS를 따른다 — `teachers_can_view_all`이 꺼진 부서의 교사는 담당 반만 집계된다. |
 | 레이아웃 | **PC 우선**으로 설계한다. 넓은 화면의 그리드 배치가 기준이고, 모바일(폭 < 1024px)에서는 같은 블록을 한 열로 쌓는다. 모바일에서도 가로 스크롤 없이 모든 정보가 보여야 한다. |
 | 출석률 정의 | [statistics.md](statistics.md#출석률-정의-중요--반드시-이-정의를-그대로-구현할-것)의 정의를 그대로 쓴다. 분자는 출석+지각+공예배, 분모는 실제로 기록된 수이고, 미체크는 제외한다. 기록이 0건이면 `null`("기록 없음")이다. |
 | 출석인원 | 그 주일에 `출석`·`지각`·`공예배`로 기록된 학생 수(출석률의 분자와 같음). `attendance`는 `(date, student_id)` unique라 행 수가 곧 사람 수다. |
@@ -105,7 +105,7 @@ returns table (
 ### 호출부
 
 - `lib/db/dashboard.ts`: `getDashboardData(today, month)` — `attendance_trend`를 두 번(주 12개, 월 12개) 호출하고(`thisWeekByClass`는 주별 호출의 마지막 주 반별 행에서 뽑는다), 반별 비교는 기존 `listClassStats(이번 달)`을 재사용한다. 세 호출은 `Promise.all`로 묶는다.
-- `app/actions/dashboard.ts`: `requireAdmin()` 후 `getDashboardData`를 반환한다. 반환 모양(화면에 필요한 값만):
+- `app/actions/dashboard.ts`: `requireTeacher()` 후 현재 부서 기준으로 `getDashboardData`를 반환한다. 반환 모양(화면에 필요한 값만):
 
 ```ts
 type TrendPoint = {
@@ -129,8 +129,8 @@ type DashboardData = {
 
 ### 기존 코드 변경
 
-- `app/statistics/page.tsx`: `view=dashboard`를 파싱한다. 관리자이면서 `view`가 없으면 `dashboard`를 기본으로 한다. 관리자가 아닌 사용자가 `view=dashboard`로 들어오면 `주별`로 보여준다(서버 액션도 `requireAdmin`으로 막는다). 대시보드 데이터는 관리자일 때만 서버에서 조회한다.
-- `components/statistics/StatisticsScreen.tsx`: `TABS`에 `대시보드`를 추가하고 관리자일 때만 노출한다. URL 동기화(`router.replace`)를 3개 탭으로 확장한다.
+- `app/statistics/page.tsx`: `view`가 `week`·`month`가 아니면 `dashboard`를 연다. 대시보드 데이터는 모든 역할에 대해 서버에서 조회한다.
+- `components/statistics/StatisticsScreen.tsx`: `TABS`에 `대시보드`를 추가한다. URL 동기화(`router.replace`)를 3개 탭으로 확장한다.
 - `components/statistics/DashboardScreen.tsx`(신규): 카드·추세·반별 비교. 막대 컴포넌트는 이 파일 안에 둔다(다른 화면에서 쓰지 않으면 분리하지 않음).
 - `components/AppHeader.tsx`: 통계 화면에서 헤더 폭을 본문과 맞추기 위해 컨테이너 폭을 넓힐 수 있게 한다(예: `wide` prop).
 - `lib/database.types.ts`: 0011 적용 후 재생성.
@@ -140,7 +140,7 @@ type DashboardData = {
 - `npm test`: `lib/dashboard.ts`의 범위 계산(연말을 넘는 12개월, 12주), 대비 계산(`null` 포함) 테스트.
 - 로컬 `supabase db reset` 후 시드 계정으로 확인:
   - 관리자: 대시보드 탭이 기본으로 열리고, 반별 비교 수치가 `월별` 탭의 같은 달 값과 일치한다.
-  - 교사·목사님: 대시보드 탭이 보이지 않고 `?view=dashboard`로 들어와도 `주별`이 열린다. 서버 액션을 직접 호출하면 거부된다.
+  - 교사·목사님: 대시보드 탭이 기본으로 열린다. `teachers_can_view_all`을 끈 부서의 교사는 담당 반만 집계된다.
   - 기록이 없는 주가 "기록 없음"으로 그려진다(0%가 아님).
 - 브라우저에서 1280px(PC)과 375px(모바일) 두 폭으로 레이아웃과 가로 스크롤 여부를 확인한다. 다크 모드도 확인한다.
 
@@ -149,7 +149,6 @@ type DashboardData = {
 - 교사 출석 통계(아직 교사 출석의 통계 화면이 없음 — 별도 작업).
 - 기간 직접 선택, 학기/연도 단위 집계, 대시보드 엑셀 내보내기.
 - 연속 결석 학생 목록 같은 알림성 위젯.
-- 교사·목사님에게 대시보드 공개 — 함수는 `security invoker`라 RLS 범위가 이미 적용되므로, 나중에 공개하려면 탭 노출 조건과 `requireAdmin`만 바꾸면 된다.
 
 ## 멀티 부서 설계와의 관계
 

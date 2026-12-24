@@ -12,10 +12,8 @@ export default async function StatisticsPage({
 }) {
   const teacher = await requireTeacher();
   const { view } = await searchParams;
-  const isAdmin = teacher.role === 'admin';
-  // 대시보드는 관리자 전용 — 관리자가 아니면 ?view=dashboard로 들어와도 주별을 연다.
   const initialView: StatisticsView =
-    view === 'month' || view === 'week' ? view : isAdmin ? 'dashboard' : 'week';
+    view === 'month' || view === 'week' ? view : 'dashboard';
 
   const [monthlyInitialContext, weeklyInitialContext] = await Promise.all([
     getStatisticsInitialContext(),
@@ -24,7 +22,7 @@ export default async function StatisticsPage({
   const [monthlyInitialResult, weeklyInitialResult, dashboardData] = await Promise.all([
     getClassStatistics({ classId: 'all', month: monthlyInitialContext.defaultMonth }),
     getWeeklyOverview({ classId: 'all', weekStart: weeklyInitialContext.defaultWeekStart }),
-    isAdmin ? getDashboardData() : null,
+    getDashboardData(),
   ]);
 
   return (
