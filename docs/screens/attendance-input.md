@@ -125,11 +125,12 @@ type AttendanceViewRow = {
 ### 저장: 탭마다 즉시 저장하지 않고 일괄 저장한다(API 호출 절약)
 
 상태 버튼 탭·코멘트 커밋은 **로컬 상태만** 낙관적으로 바꾸고, `components/attendance/usePendingAttendance.ts`의
-버퍼(`Map<studentId, AttendanceBatchEntry>`)에 "그 학생의 현재 전체 값"(`status`+`comment`)을 쌓아 둔다.
+버퍼(`lib/attendance/pendingBuffer.ts`, 키 = 날짜 + 학생)에 "그 학생의 그 날짜 전체 값"(`status`+`comment`)을 쌓아 둔다.
+모든 전송(일괄 저장·beacon)은 날짜별로 나눠, 화면의 현재 날짜가 아니라 입력한 날짜로 보낸다. 새 날짜를 불러오는 동안에는 남아 있는 이전 목록의 입력을 막는다.
 실제 네트워크 저장은 아래 세 시점과 [엑셀로 내보내기](#엑셀로-내보내기) 직전에만 일어난다 — 교사가 체크박스를 누를 때마다 매번 서버 왕복을 만들지
 않기 위함이다.
 
-1. **반/날짜 전환, 학생↔교사 탭 전환, 화면 이탈(언마운트)** — `app/actions/attendance.ts` → `saveAttendanceBatch({ date, entries })`. `StudentAttendancePanel`의 반/날짜 조회 `useEffect` cleanup에서 호출하므로, 그 시점까지 쌓인 변경분이 "그 반/날짜" 기준으로 빠짐없이 전송된다.
+1. **반/날짜 전환, 학생↔교사 탭 전환, 화면 이탈(언마운트)** — `app/actions/attendance.ts` → `saveAttendanceBatch({ date, entries })`. `StudentAttendancePanel`의 반/날짜 조회 `useEffect` cleanup에서 호출하므로, 그 시점까지 쌓인 변경분(이전에 실패한 날짜 포함)이 각자 입력한 날짜로 전송된다.
 2. **브라우저 탭을 숨기거나 페이지가 사라질 때**(다른 앱 전환, 새로고침, 닫기) — Server Action은 언로드 시점에 응답을 기다릴 수 없어 신뢰할 수 없으므로, `navigator.sendBeacon('/api/attendance/flush', ...)`로 보낸다. `visibilitychange`(hidden)·`pagehide` 두 이벤트에서 모두 쏜다.
 3. **"출석 종료" 버튼** — 아래 참고.
 
@@ -151,8 +152,8 @@ closeAttendanceAsAbsent({ date, students, entries: AttendanceBatchEntry[] })  //
 - `upsertAttendanceBatch`도 `upsert(onConflict: 'date,student_id')` 한 번으로 여러 행을 올린다. 이 편집은 명시적 교사 입력이므로 상대가 먼저 쓴 값이 있어도 그대로 덮어쓴다("과거 기록 수정에 잠금 없음, 마지막 저장이 이긴다" 원칙).
 - **감사 필드 보존 규칙은 그대로다**: `recorded_by`/`recorded_at`은 최초 insert 시에만 설정하고, 이후 conflict(update)에서는 DB 트리거(`attendance_set_audit_fields`, 0004 마이그레이션)가 되돌린다. `last_modified_by`/`last_modified_at`만 매번 갱신한다.
 - **sendBeacon 전용 엔드포인트**: `app/api/attendance/flush`(Route Handler). `lib/attendance/attendanceFlushBody.ts`가 payload 모양을 검증한다(브라우저가 페이지를 닫는 시점에 보내는 입력이라 Server Action처럼 타입을 신뢰할 수 없음). 인증은 `requireTeacher()`(미인증 시 `redirect()`를 던져 페이지 전용) 대신 `getAccess()`로 직접 판단해 401만 돌려준다 — beacon 응답은 아무도 읽지 않는다.
-- 클라이언트: 낙관적 UI로 먼저 버튼/코멘트를 반영한다. 플러시 실패 시에는 **로컬 값을 롤백하지 않는다** — 반/날짜를 바꾸거나 화면을 벗어나는 순간 되돌리면 교사가 방금 입력한 내용이 사라져 보이므로, 버퍼에 남겨 다음 플러시 때 재시도하고 토스트로만 실패를 알린다. (`출석 종료`의 "미체크 → 결석 자동 채움" 부분은 예외 — 그 부분만 실패 시 롤백한다. 상세는 아래.)
-- 각 행에 저장 대기 상태를 작게 표시한다(`변경됨`, 호박색) — 실시간 저장이 사라졌으므로 "저장 중" 스피너 대신 "아직 서버에 없음"을 알리는 용도. 요약 바에도 `저장 대기 N` 카운트를 보여준다.
+- 클라이언트: 낙관적 UI로 먼저 버튼/코멘트를 반영한다. 플러시 실패 시에는 **로컬 값을 롤백하지 않는다** — 반/날짜를 바꾸거나 화면을 벗어나는 순간 되돌리면 교사가 방금 입력한 내용이 사라져 보이므로, 버퍼에 남겨 다음 플러시 때 재시도하고 토스트로만 실패를 알린다. 그 날짜를 다시 열면 저장 대기 값을 조회 결과 위에 보여준다. (`출석 종료`의 "미체크 → 결석 자동 채움" 부분은 예외 — 그 부분만 실패 시 롤백한다. 상세는 아래.)
+- 각 행에 저장 대기 상태를 작게 표시한다(`변경됨`, 호박색) — 실시간 저장이 사라졌으므로 "저장 중" 스피너 대신 "아직 서버에 없음"을 알리는 용도. 요약 바에도 `저장 대기 N` 카운트(다른 날짜 포함)를 보여준다.
 
 ### "출석 종료" 버튼
 

@@ -46,7 +46,12 @@ export function StudentAttendancePanel({
   const [exporting, setExporting] = useState(false);
   const requestId = useRef(0);
 
-  const { dirtyIds, markDirty, getPendingEntries, clearPending } = usePendingAttendance<AttendanceBatchEntry>();
+  // 화면의 rows가 속한 날짜. 새 날짜를 불러오는 동안에는 이전 날짜의 목록이 남아 있어 입력을 막는다.
+  const [rowsDate, setRowsDate] = useState(date);
+  const stale = rowsDate !== date;
+
+  const { dirtyIds, pendingCount, markDirty, getPendingBatches, getPendingEntries, clearPending, flushBuffer } =
+    usePendingAttendance<AttendanceBatchEntry>(date);
 
   const load = useCallback((targetClassId: string, targetDate: string) => {
     const myRequestId = ++requestId.current;
@@ -54,7 +59,15 @@ export function StudentAttendancePanel({
     getAttendanceView({ classId: targetClassId, date: targetDate })
       .then((data) => {
         if (myRequestId !== requestId.current) return;
-        setRows(data);
+        // 아직 저장 못 한 입력은 조회 결과 위에 다시 보여준다.
+        const pending = new Map(getPendingEntries(targetDate).map((e) => [e.studentId, e]));
+        setRows(
+          data.map((r) => {
+            const entry = r.recordedInOtherDepartment ? undefined : pending.get(r.studentId);
+            return entry ? { ...r, status: entry.status, comment: entry.comment } : r;
+          })
+        );
+        setRowsDate(targetDate);
         setLoadState('ready');
       })
       .catch((e) => {
@@ -62,6 +75,11 @@ export function StudentAttendancePanel({
         console.error('출석 조회 실패:', e);
         setLoadState('error');
       });
+  }, [getPendingEntries]);
+
+  // 진행 중인 조회·내보내기의 결과를 버린다.
+  const cancelRequests = useCallback(() => {
+    requestId.current++;
   }, []);
 
   function showToast(message: string) {
@@ -88,69 +106,63 @@ export function StudentAttendancePanel({
     );
   }, []);
 
-  // 지금까지 쌓인 변경분을 서버로 보낸다. 실패해도 로컬 입력(rows)은 그대로 두고 버퍼에 남겨서 다음
-  // 플러시 시점에 다시 시도한다 — 반/날짜를 바꾸거나 화면을 벗어나는 순간 되돌리면 교사가 방금 누른
-  // 내용이 사라져 보이므로, 실패 신호만 토스트로 준다. 남은 변경분 없이 저장됐으면 true.
+  // 지금까지 쌓인 변경분을 입력한 날짜별로 서버에 보낸다. 실패해도 로컬 입력(rows)은 그대로 두고 버퍼에
+  // 남겨서 다음 플러시 시점에 다시 시도한다 — 반/날짜를 바꾸거나 화면을 벗어나는 순간 되돌리면 교사가 방금
+  // 누른 내용이 사라져 보이므로, 실패 신호만 토스트로 준다. 남은 변경분 없이 저장됐으면 true.
   const flushPending = useCallback(
-    async (targetDate: string): Promise<boolean> => {
-      const entries = getPendingEntries();
-      if (entries.length === 0) return true;
-      try {
-        const result = await saveAttendanceBatch({ date: targetDate, entries });
-        if (result.ok) {
-          clearPending(entries);
-          markSkipped(targetDate, result.skippedStudentIds);
-          return true;
+    () =>
+      flushBuffer(async ({ date: entryDate, entries }) => {
+        try {
+          const result = await saveAttendanceBatch({ date: entryDate, entries });
+          if (result.ok) {
+            markSkipped(entryDate, result.skippedStudentIds);
+            return true;
+          }
+          showToast(result.error);
+        } catch {
+          showToast('저장에 실패했습니다. 다시 시도해 주세요.');
         }
-        showToast(result.error);
-      } catch {
-        showToast('저장에 실패했습니다. 다시 시도해 주세요.');
-      }
-      return false;
-    },
-    [getPendingEntries, clearPending, markSkipped]
+        return false;
+      }),
+    [flushBuffer, markSkipped]
   );
 
-  // 반/날짜를 바꾸며 보낸 마지막 저장. 끝나기 전에는 이전 날짜의 입력이 버퍼에 남아 있어, 내보내기가 그것을
-  // 새 날짜로 저장하지 않도록 기다린다. 전환마다 새 객체라, 기다리는 사이 반/날짜가 바뀌었는지도 이 참조로 안다.
-  const lastSwitchFlush = useRef<{ date: string; entries: AttendanceBatchEntry[]; done: Promise<boolean> } | null>(null);
-
   // 반/날짜 변경 시 재조회 시작을 알리는 로딩 상태 전환(load 내부 setLoadState) — 실제 데이터는 비동기
-  // 콜백에서 반영된다. cleanup은 "지금까지의" classId/date로 닫히는 클로저라, 다음 반/날짜로 넘어가기
-  // 직전이나 이 탭을 벗어날 때(언마운트) 방금 쓴 변경분을 그 반/날짜 기준으로 흘려보낸다.
+  // 콜백에서 반영된다. cleanup은 다음 반/날짜로 넘어가기 직전이나 이 탭을 벗어날 때(언마운트) 쌓인 변경분을
+  // 흘려보낸다.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load(classId, date);
     return () => {
-      lastSwitchFlush.current = { date, entries: getPendingEntries(), done: flushPending(date) };
+      cancelRequests();
+      flushPending();
     };
-  }, [classId, date, load, flushPending, getPendingEntries]);
+  }, [classId, date, load, flushPending, cancelRequests]);
 
   // 탭 숨김·페이지 닫기 시 sendBeacon으로 흘려보낸다(Server Action은 이 시점에 응답을 기다릴 수 없음).
   useEffect(() => {
     return registerAttendanceBeaconFlush(() => {
-      const entries = getPendingEntries();
-      if (entries.length === 0) return;
-      const blob = new Blob([JSON.stringify({ kind: 'student', date, entries })], {
-        type: 'application/json',
-      });
-      navigator.sendBeacon(FLUSH_BEACON_URL, blob);
+      for (const batch of getPendingBatches()) {
+        const blob = new Blob([JSON.stringify({ kind: 'student', ...batch })], { type: 'application/json' });
+        navigator.sendBeacon(FLUSH_BEACON_URL, blob);
+      }
     });
-  }, [date, getPendingEntries]);
+  }, [getPendingBatches]);
 
   function handleStatusChange(row: AttendanceViewRow, status: AttendanceStatus) {
+    if (stale) return;
     setRows((current) => current.map((r) => (r.studentId === row.studentId ? { ...r, status } : r)));
-    markDirty(row.studentId, { studentId: row.studentId, classId: row.classId, status, comment: row.comment });
+    markDirty(date, row.studentId, { studentId: row.studentId, classId: row.classId, status, comment: row.comment });
   }
 
   function handleCommentCommit(row: AttendanceViewRow, comment: string) {
-    if (row.status === null) return; // 상태 선택 전에는 코멘트 입력 자체가 막혀 있어 정상 흐름에선 안 옴
+    if (stale || row.status === null) return; // 상태 선택 전에는 코멘트 입력 자체가 막혀 있어 정상 흐름에선 안 옴
     const trimmed = comment.trim();
     const nextComment = trimmed || null;
     setRows((current) =>
       current.map((r) => (r.studentId === row.studentId ? { ...r, comment: nextComment } : r))
     );
-    markDirty(row.studentId, {
+    markDirty(date, row.studentId, {
       studentId: row.studentId,
       classId: row.classId,
       status: row.status,
@@ -160,8 +172,12 @@ export function StudentAttendancePanel({
 
   function handleCloseAttendance() {
     const missing = rows.filter((r) => r.status === null && !r.recordedInOtherDepartment);
-    const entries = getPendingEntries();
-    if (closing || (missing.length === 0 && entries.length === 0)) return;
+    const entries = getPendingEntries(date);
+    if (closing) return;
+    if (missing.length === 0 && entries.length === 0) {
+      flushPending(); // 다른 날짜에 남은 입력 재시도
+      return;
+    }
     if (missing.length > 0 && !window.confirm(`입력하지 않은 ${missing.length}명을 모두 결석으로 저장할까요?`))
       return;
 
@@ -171,7 +187,7 @@ export function StudentAttendancePanel({
       setRows((current) => current.map((r) => (missingIds.has(r.studentId) ? { ...r, status: '결석' } : r)));
     }
     const rollbackMissing = () => {
-      if (missingIds.size === 0) return;
+      if (missingIds.size === 0 || dateRef.current !== date) return;
       setRows((current) => current.map((r) => (missingIds.has(r.studentId) ? { ...r, status: null } : r)));
     };
 
@@ -182,8 +198,9 @@ export function StudentAttendancePanel({
     })
       .then((result) => {
         if (result.ok) {
-          clearPending();
+          clearPending(entries);
           markSkipped(date, result.skippedStudentIds);
+          flushPending();
         } else {
           rollbackMissing();
           showToast(result.error);
@@ -201,15 +218,11 @@ export function StudentAttendancePanel({
     if (exporting) return;
     setExporting(true);
     try {
-      const previous = lastSwitchFlush.current;
-      const switched = () => lastSwitchFlush.current !== previous;
-      await previous?.done;
-      if (switched()) return showToast(EXPORT_SWITCHED_MESSAGE);
-      if (previous && previous.date !== date && getPendingEntries().some((e) => previous.entries.includes(e))) {
-        return showToast('이전 날짜의 입력이 저장되지 않아 내보내지 않았습니다.');
-      }
+      // 반/날짜 전환이나 탭 이탈은 조회 요청 번호를 바꾼다.
+      const startedAt = requestId.current;
+      const switched = () => requestId.current !== startedAt;
 
-      if (!(await flushPending(date))) return; // 실패 안내는 flushPending이 띄운다
+      if (!(await flushPending())) return; // 실패 안내는 flushPending이 띄운다
       if (switched()) return showToast(EXPORT_SWITCHED_MESSAGE);
 
       const res = await fetch(`/attendance/export?classId=${encodeURIComponent(classId)}&date=${date}`);
@@ -264,14 +277,14 @@ export function StudentAttendancePanel({
             출석 {summary.출석}
             {(initialContext.showLateButton || summary.지각 > 0) && <> · 지각 {summary.지각}</>} · 결석 {summary.결석} ·
             공예배 {summary.공예배}
-            {dirtyIds.size > 0 && (
-              <span className="text-amber-600 dark:text-amber-400"> · 저장 대기 {dirtyIds.size}</span>
+            {pendingCount > 0 && (
+              <span className="text-amber-600 dark:text-amber-400"> · 저장 대기 {pendingCount}</span>
             )}
           </span>
           <button
             type="button"
             onClick={handleCloseAttendance}
-            disabled={closing || loadState !== 'ready' || (!rows.some((r) => r.status === null && !r.recordedInOtherDepartment) && dirtyIds.size === 0)}
+            disabled={closing || stale || loadState !== 'ready' || (!rows.some((r) => r.status === null && !r.recordedInOtherDepartment) && pendingCount === 0)}
             className="shrink-0 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             {closing ? '처리 중…' : '출석 종료'}
@@ -306,10 +319,10 @@ export function StudentAttendancePanel({
         )}
 
         {rows.length > 0 && (
-          <ul className={`flex flex-col gap-2 ${loadState === 'loading' ? 'opacity-60' : ''}`}>
+          <ul inert={stale} className={`flex flex-col gap-2 ${stale || loadState === 'loading' ? 'opacity-60' : ''}`}>
             {rows.map((row) => (
               <StudentRow
-                key={row.studentId}
+                key={`${rowsDate}:${row.studentId}`}
                 row={row}
                 showClassTag={classId === 'all'}
                 showLateButton={initialContext.showLateButton}
@@ -329,7 +342,7 @@ export function StudentAttendancePanel({
           <button
             type="button"
             onClick={handleExport}
-            disabled={exporting || closing || loadState !== 'ready'}
+            disabled={exporting || closing || stale || loadState !== 'ready'}
             className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             {exporting ? '만드는 중…' : '엑셀로 내보내기'}
