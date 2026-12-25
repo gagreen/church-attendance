@@ -1,6 +1,6 @@
 # 화면 설계 — 학생 상세
 
-[CLAUDE.md](../../CLAUDE.md) 화면 흐름의 "학생 상세" 단계 상세 설계 (P2 범위). [출석 입력 화면](attendance-input.md)에서 학생 이름을 탭하면 진입한다. 이 화면을 구현할 때는 이 문서를 스펙으로 따른다.
+[AGENTS.md](../../AGENTS.md) 화면 흐름의 "학생 상세" 단계 상세 설계 (P2 범위). [출석 입력 화면](attendance-input.md)에서 학생 이름을 탭하면 진입한다. 이 화면을 구현할 때는 이 문서를 스펙으로 따른다.
 
 ## 화면 목적
 
@@ -75,7 +75,7 @@ RLS로 막힌 행은 에러 없이 0건 삭제로 끝나므로, 삭제된 행이
 - 월별 집계, 출석률(%), 반 간 비교 같은 것은 포함하지 않는다 — 그런 건 P3 통계 작업 범위다. 이 합계는 별도 쿼리 없이 이미 불러온 리스트를 더하는 것뿐이라 추가 DB 부담이 없다.
 
 ### 인라인 수정
-과거 기록 수정에 잠금이 없다는 원칙(CLAUDE.md 권한 모델)에 따라, 이 화면에서도 각 이력 행의 상태 버튼을 바로 눌러 수정할 수 있다.
+과거 기록 수정에 잠금이 없다는 원칙(AGENTS.md 권한 모델)에 따라, 이 화면에서도 각 이력 행의 상태 버튼을 바로 눌러 수정할 수 있다.
 
 - **출석 입력 화면과 동일한 컴포넌트/저장 로직을 재사용**한다 — 상태 버튼 UI, 색상 규칙, 코멘트 펼침 동작, `saveAttendanceStatus`/`saveAttendanceComment` 서버 액션([attendance-input.md](attendance-input.md#저장-appactionsattendancets--saveattendancestatus--saveattendancecomment) 참고) 그대로 호출한다. 이 화면 전용 저장 액션을 새로 만들지 않는다(중복 구현 금지 원칙).
 - 각 이력 행은 이미 `studentId`/`classId`(그 날짜 시점의 `attendance.class_id`)/`date`/`status`/`comment`를 갖고 있으므로, 상태 버튼 탭 → `saveAttendanceStatus({ studentId, classId, date, status })` 그대로 호출하면 된다.

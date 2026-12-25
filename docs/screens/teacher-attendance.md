@@ -16,7 +16,7 @@
 
 ## 권한 모델 — 기존 규칙과 달라지는 점
 
-- **목사님도 이 탭에서는 쓰기 가능**하다. CLAUDE.md의 "목사님 = 조회 전용"은 학생·출석·메모 데이터에 대한 규칙이며, `teacher_attendance`만 예외다. 그래서 목사님 계정은 **학생 탭은 읽기 전용, 교사 탭은 입력 가능**이 되므로 UI에서 읽기 전용 여부를 탭 단위로 판단해야 한다(화면 전체 단위 플래그를 재사용하면 안 된다).
+- **목사님도 이 탭에서는 쓰기 가능**하다. AGENTS.md의 "목사님 = 조회 전용"은 학생·출석·메모 데이터에 대한 규칙이며, `teacher_attendance`만 예외다. 그래서 목사님 계정은 **학생 탭은 읽기 전용, 교사 탭은 입력 가능**이 되므로 UI에서 읽기 전용 여부를 탭 단위로 판단해야 한다(화면 전체 단위 플래그를 재사용하면 안 된다).
 - 교사 출석은 반에 종속되지 않으므로 `teachers_can_view_all` 스위치·`can_access_class`의 영향을 받지 않는다. 그 부서 활성 소속이면 누구나 그 부서 교사 전체를 조회·입력한다.
 - 과거 날짜 수정 잠금 없음, 감사 필드(`recorded_*`, `last_modified_*`)로 추적 — 학생 출석과 동일 원칙.
 
@@ -59,7 +59,7 @@ create policy teacher_attendance_write on teacher_attendance for all
 
 `is_attendance_teacher(uuid)`는 활성 `role='teacher'` 여부를 판단하는 `security definer` 헬퍼다. `teachers`가 본인·관리자만 select 가능해서, 정책 안에서 `exists (select ... from teachers)`로 직접 조회하면 일반 교사·목사님에게는 다른 교사 행이 보이지 않아 항상 거부된다.
 
-- 대상 검증을 RLS `with check`에 둔 이유: Server Action 검증이 누락돼도 관리자·목사님 행이 저장되지 않게 하기 위함(CLAUDE.md의 이중 강제 원칙).
+- 대상 검증을 RLS `with check`에 둔 이유: Server Action 검증이 누락돼도 관리자·목사님 행이 저장되지 않게 하기 위함(AGENTS.md의 이중 강제 원칙).
 - `teachers` 테이블은 본인·관리자만 select 가능하므로, **교사 명단 조회는 RLS 우회 없이는 안 된다** — `security definer` 함수 `list_attendance_teachers()`(0008)가 활성 `role='teacher'`의 `id`, `name`, 담당 반 이름만 반환해 노출한다. 이메일 등 다른 컬럼은 내려주지 않는다.
 
 ## 화면
@@ -150,6 +150,6 @@ closeTeacherAttendanceAsAbsent({ date, memberIds, entries: TeacherAttendanceBatc
 
 ## 함께 갱신한 문서
 
-- [CLAUDE.md](../../CLAUDE.md): 데이터 모델 표에 `teacher_attendance` 추가, 권한 모델에 교사 출석 항목 추가, 화면 흐름에 교사 탭 언급.
+- [AGENTS.md](../../AGENTS.md): 데이터 모델 표에 `teacher_attendance` 추가, 권한 모델에 교사 출석 항목 추가, 화면 흐름에 교사 탭 언급.
 - [data-model-guide.md](../data-model-guide.md): 스키마·RLS·인덱스·명단 조회 함수 추가.
 - [attendance-input.md](attendance-input.md): 상단에 이 문서로의 링크와 탭 구조 한 줄.

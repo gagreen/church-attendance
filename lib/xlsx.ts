@@ -5,7 +5,7 @@ import type { ClassStatisticsResult } from '@/lib/db/statistics';
 import type { TeacherStat, TeacherStatisticsResult } from '@/lib/db/teacherStatistics';
 
 // 엑셀 산출물 생성 공통 헬퍼. 화면 조회 결과를 그대로 시트로 옮기기만 하고 집계는 다시 계산하지 않는다.
-// SheetJS(xlsx)는 npm 배포판에 미패치 취약점이 있어 쓰지 않는다(CLAUDE.md).
+// SheetJS(xlsx)는 npm 배포판에 미패치 취약점이 있어 쓰지 않는다(AGENTS.md).
 
 // 시트 이름 제약: 31자 이하, [ ] : * ? / \ 사용 불가.
 function sheetName(raw: string): string {

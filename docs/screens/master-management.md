@@ -1,6 +1,6 @@
 # 화면 설계 — 마스터 관리 (교사 · 학생 · 반)
 
-[CLAUDE.md](../../CLAUDE.md) 로드맵 P3 "교사·학생 마스터 관리 화면" 상세 설계. 반(classes) 마스터 관리도 이 화면에 함께 포함한다(원래 로드맵엔 빠져 있었으나, 별도 화면을 새로 만들기보다 같은 관리자 화면 안에 탭으로 묶는 것이 합리적이라고 판단). 상단 내비게이션의 관리자 전용 "설정" 항목(`/settings`)으로 진입한다(구현: [app/settings/page.tsx](../../app/settings/page.tsx), [components/settings/](../../components/settings/)).
+[AGENTS.md](../../AGENTS.md) 로드맵 P3 "교사·학생 마스터 관리 화면" 상세 설계. 반(classes) 마스터 관리도 이 화면에 함께 포함한다(원래 로드맵엔 빠져 있었으나, 별도 화면을 새로 만들기보다 같은 관리자 화면 안에 탭으로 묶는 것이 합리적이라고 판단). 상단 내비게이션의 관리자 전용 "설정" 항목(`/settings`)으로 진입한다(구현: [app/settings/page.tsx](../../app/settings/page.tsx), [components/settings/](../../components/settings/)).
 
 > **구현 상태**: 화면·Server Action·마이그레이션(`0007_master_management.sql`, 부서 기준 전환은 `0012_departments.sql`)·`show_late_button` 반영까지 구현했다. 설계 대비 추가한 것: 교사 수정에서 **역할 변경**, 학생 수정에서 **이름 변경**(오타 정정).
 
@@ -154,6 +154,6 @@ type UpdateClassParams = { classId: string; name?: string; isActive?: boolean };
 
 ## 이 화면에서 다루지 않는 것 (범위 밖)
 
-- 교사가 학생/반 마스터 데이터를 직접 등록하는 권한 — [CLAUDE.md](../../CLAUDE.md) 특이사항에 "미정"으로 남아 있음, 이 화면은 관리자 전용으로만 설계했다. 나중에 교사 권한이 열리면 화면 재검토 필요.
+- 교사가 학생/반 마스터 데이터를 직접 등록하는 권한 — [AGENTS.md](../../AGENTS.md) 특이사항에 "미정"으로 남아 있음, 이 화면은 관리자 전용으로만 설계했다. 나중에 교사 권한이 열리면 화면 재검토 필요.
 - 예외 케이스 가드: 부서 관리자는 0명이 되어도 막지 않는다(교회 관리자가 관리할 수 있으므로). 활성 교회 관리자 0명은 DB 트리거(`last_active_church_admin`)가 막는다. 본인 소속을 비활성화/강등할 때는 확인창을 띄운다.
 - 계정 차단(`teachers.is_active`)·교회 관리자 지정·부서 생성은 교회 관리자 `부서` 탭에서 다룬다(설계: [multi-department.md](multi-department.md) "단계별 진행" 3단계 메모). 새 환경의 최초 교회 관리자 지정만 SQL로 한다([auth-setup.md](../auth-setup.md)).

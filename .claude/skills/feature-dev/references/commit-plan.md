@@ -15,7 +15,7 @@ feature-dev는 `/feature-commit-merge`를 쓰지 않고 이 규칙으로 직접 
 ```
 
 ## 2. 묶는 규칙
-- **기능 1개 = 커밋 1개가 기본이다.** 마이그레이션, `lib/database.types.ts`, `lib/db`, `app/actions`, 화면, 테스트, 그 기능 때문에 고친 문서(`CLAUDE.md`·`docs/`)를 한 커밋에 넣는다. 이렇게 해야 한 커밋만 되돌려도 스키마·타입·코드가 어긋나지 않는다.
+- **기능 1개 = 커밋 1개가 기본이다.** 마이그레이션, `lib/database.types.ts`, `lib/db`, `app/actions`, 화면, 테스트, 그 기능 때문에 고친 문서(`AGENTS.md`·`docs/`)를 한 커밋에 넣는다. 이렇게 해야 한 커밋만 되돌려도 스키마·타입·코드가 어긋나지 않는다.
 - 이번 기능과 목적이 다른 변경만 분리한다: 작업 중 고친 별개 버그(`fix:`), 기능과 무관한 문서 정리(`docs:`), 설정·의존성(`chore:`).
 - 메시지: Conventional Commits 접두사(`feat:` `fix:` `refactor:` `docs:` `chore:` `test:`) + 한국어 한 줄 요약. 필요하면 본문에 이유를 쓴다. 마지막 줄에 세션이 지정한 Co-Authored-By를 붙인다.
 - **항상 제외:** `.env*`(`.env.example` 제외), `supabase/.temp`, `_workspace*`, `supabase/snippets/`, `.claude/launch.json`, 작업 시작 전부터 있던 무관한 변경(implementer 요약의 "범위 밖 변경" 참고). 키·비밀값이 보이면 커밋하지 말고 보고한다.
