@@ -118,3 +118,8 @@ export function formatMonthLabel(month: string): string {
   const [y, m] = month.split('-');
   return `${y}년 ${Number(m)}월`;
 }
+
+export function sundaysInMonth(month: string): number {
+  const [y, m] = month.split('-').map(Number);
+  return calendarMonthGrid(y, m).filter((d) => d.inMonth && isSunday(d.date)).length;
+}

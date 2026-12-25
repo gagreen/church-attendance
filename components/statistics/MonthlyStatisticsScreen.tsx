@@ -13,11 +13,11 @@ import { ClassPicker } from '@/components/attendance/ClassPicker';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
-function formatRate(rate: number | null): string {
+export function formatRate(rate: number | null): string {
   return rate === null ? '기록 없음' : `${rate}%`;
 }
 
-function CountsLine({ counts }: { counts: StatusCounts }) {
+export function CountsLine({ counts }: { counts: StatusCounts }) {
   return (
     <span className="tabular-nums">
       출석 {counts.출석} · 지각 {counts.지각} · 결석 {counts.결석} · 공예배 {counts.공예배}

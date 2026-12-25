@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { formatMonthLabel } from '@/lib/date';
 import type { ClassStatisticsResult } from '@/lib/db/statistics';
+import type { TeacherStat, TeacherStatisticsResult } from '@/lib/db/teacherStatistics';
 
 // 엑셀 산출물 생성 공통 헬퍼. 화면 조회 결과를 그대로 시트로 옮기기만 하고 집계는 다시 계산하지 않는다.
 // SheetJS(xlsx)는 npm 배포판에 미패치 취약점이 있어 쓰지 않는다(CLAUDE.md).
@@ -87,6 +88,41 @@ export async function buildStatisticsWorkbook(
       });
     }
   }
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return buffer as ArrayBuffer;
+}
+
+export async function buildTeacherStatisticsWorkbook(result: TeacherStatisticsResult): Promise<ArrayBuffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet('교사 통계');
+  sheet.columns = [
+    { header: '이름', key: 'name', width: 14 },
+    { header: '담당 반', key: 'classes', width: 20 },
+    { header: RATE_HEADER, key: 'rate', width: 11 },
+    { header: '출석', key: 'present', width: 8 },
+    { header: '지각', key: 'late', width: 8 },
+    { header: '결석', key: 'absent', width: 8 },
+    { header: '공예배', key: 'worship', width: 8 },
+    { header: '기록 수', key: 'recorded', width: 10 },
+  ];
+  styleHeader(sheet.getRow(1));
+
+  const addStatRow = (name: string, classes: string, stat: TeacherStat) =>
+    sheet.addRow({
+      name,
+      classes,
+      rate: stat.presentRate ?? NO_RECORD,
+      present: stat.counts.출석,
+      late: stat.counts.지각,
+      absent: stat.counts.결석,
+      worship: stat.counts.공예배,
+      recorded: stat.recordedCount,
+    });
+  for (const t of result.teachers) addStatRow(t.teacherName, t.classNames.join(', '), t);
+  addStatRow('부서 전체', '', result.summary).font = { bold: true };
 
   const buffer = await workbook.xlsx.writeBuffer();
   return buffer as ArrayBuffer;

@@ -17,8 +17,9 @@
 - **통계 대시보드 구현 완료**: 통계(`/statistics`)에 `대시보드` 탭(모든 역할의 기본 탭, 반 범위는 RLS) — 요약 카드·주별/월별 추세·반별 비교, PC 우선 + 모바일 반응형. 마이그레이션 `0011`(`attendance_trend`)이 필요하다. 설계: [docs/screens/admin-dashboard.md](docs/screens/admin-dashboard.md).
 - **부서 단위 확대 1·2·3단계 구현 완료**: 한 교회의 여러 부서(영아부·유치부·초등부·청소년부)가 한 앱을 함께 쓰도록 구조를 바꿨다. 1단계(마이그레이션 `0012`, **프로덕션 미적용**)는 부서·교회 관리자, 초대 대신 부서 소속 사전 등록(로그인 전 교사도 출석 대상), 배정 대기 화면(`/pending`), 부서별 설정, 학생 생년월일·학년 보정과 생년월일 기반 학년 표시(없으면 기존 `grade` 폴백)다. 2단계(`0012`에 출석 판정 함수 `students_recorded_elsewhere` 1개 추가, 나머지는 앱 코드)는 헤더 부서 선택(이용 가능한 부서가 둘 이상일 때, 쿠키 `department_id`를 `lib/auth.ts`가 요청마다 검증), 모든 조회의 현재 부서 한정(반 id가 든 엑셀 URL·학생 상세는 그 반·학생의 부서로 판단), 부서 설정의 학년/나이/개월 수 표시 선택(통계·엑셀에도 표시), 이메일로 겸임 추가, 양쪽 부서 관리자의 부서 간 학생 이동이다. 3단계(`0012`에 부서 추가·순서 이동 함수 `create_department`·`move_department`, `teachers` update 컬럼을 `is_active`·`is_church_admin`으로 축소, 본인 차단 거부 추가)는 교회 관리자 전용 `부서` 탭(`/settings`) — 부서 추가·이름·순서·비활성화/재활성화, 교회 관리자 지정·해제와 계정 차단·해제이고, 활성 부서가 없는 교회 관리자는 이 탭만 열린다. 남은 것은 `grade` 삭제 `0014`(운영 생년월일 입력 후). 설계: [docs/screens/multi-department.md](docs/screens/multi-department.md).
 - **이메일·비밀번호 로그인 구현 완료**: `/signup` 가입(이름·이메일·비밀번호, 확인 메일 token_hash 링크 → `/auth/confirm`), `/login` 이메일·비밀번호 로그인(미확인 시 확인 메일 재발송), 본인 비밀번호 변경(`/account/password`, 헤더·`/pending` 링크), 관리자 임시 비밀번호 재설정(설정 교사 탭·`부서` 탭 계정 목록, 다음 로그인 때 변경 강제). 마이그레이션 `0013`(`can_reset_password`)이 필요하고, 프로덕션은 Email provider·Confirm email·최소 길이 8·확인 메일 템플릿·Gmail SMTP를 대시보드에서 설정해야 한다 — [docs/auth-setup.md](docs/auth-setup.md).
-- **아직 안 된 것**: 출석 기록 원본 엑셀 내보내기(통계 리포트만 구현됨), 교사 출석의 통계·엑셀·이력 화면, 주별 모아보기 엑셀 내보내기.
-- `0001`~`0011`은 프로덕션에 모두 적용 완료(`0010` 가입 전 교사 출석, `0011` 대시보드 포함). `0012`·`0013`은 로컬에만 적용했고 `lib/database.types.ts`는 `0013` 기준(로컬)으로 재생성되어 있다.
+- **교사 출석 통계·엑셀·이력 구현 완료**: 통계(`/statistics`) `교사` 탭(월간 출석률·교사 전용 엑셀 `/statistics/export/teachers`)과 읽기 전용 이력 화면(`/teachers/[id]`, id는 소속 id). 현재 부서 활성 소속 전원이 본다. 마이그레이션 `0015`(`teacher_month_stats`, **프로덕션 미적용**)가 필요하다. 설계: [docs/screens/teacher-attendance.md](docs/screens/teacher-attendance.md).
+- **아직 안 된 것**: 출석 기록 원본 엑셀 내보내기(통계 리포트만 구현됨), 주별 모아보기 엑셀 내보내기.
+- `0001`~`0011`은 프로덕션에 모두 적용 완료(`0010` 가입 전 교사 출석, `0011` 대시보드 포함). `0012`·`0013`은 로컬에만 적용했고 `lib/database.types.ts`는 `0013` 기준(로컬)으로 재생성되어 있다. 이후 `0015`(교사 통계)를 로컬에 적용하고 타입을 다시 생성했다.
 
 이 문서와 `docs/data-model-guide.md`, `docs/screens/*.md`가 앞으로 작성될 모든 코드가 따라야 할 확정 사양이다.
 

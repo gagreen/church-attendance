@@ -6,6 +6,8 @@
 
 > 관리자에게는 추세·요약을 보여주는 `대시보드` 탭이 기본 탭이다(`대시보드 | 주별 | 월별`) — [admin-dashboard.md](admin-dashboard.md). 출석률 정의는 이 문서의 것을 그대로 쓴다.
 
+> `교사` 탭(`?view=teacher`)은 교사 월간 출석률이다(`대시보드 | 주별 | 월별 | 교사`) — [teacher-attendance.md](teacher-attendance.md#통계엑셀이력--0015_teacher_statisticssql).
+
 ## 화면 목적
 
 반별/학생별 월간 출석 현황을 집계해서 보여주고, 통계 리포트를 엑셀로 내보낸다. 그날그날의 입력은 [출석 입력 화면](attendance-input.md), 개별 학생 이력은 [학생 상세 화면](student-detail.md)이 담당하고, 이 화면은 "집계"만 다룬다.

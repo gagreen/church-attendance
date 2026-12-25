@@ -634,6 +634,18 @@ export type Database = {
         Args: { p_date: string; p_student_ids: string[] }
         Returns: string[]
       }
+      teacher_month_stats: {
+        Args: { p_department_id: string; p_month: string }
+        Returns: {
+          absent_count: number
+          late_count: number
+          member_id: string
+          present_count: number
+          present_rate: number
+          recorded_count: number
+          worship_count: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
