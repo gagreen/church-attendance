@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { formatMonthLabel } from '@/lib/date';
+import type { AttendanceExportRow } from '@/lib/db/attendanceExport';
 import type { ClassStatisticsResult } from '@/lib/db/statistics';
 
 // 엑셀 산출물 생성 공통 헬퍼. 화면 조회 결과를 그대로 시트로 옮기기만 하고 집계는 다시 계산하지 않는다.
@@ -86,6 +87,39 @@ export async function buildStatisticsWorkbook(
         recorded: s.recordedCount,
       });
     }
+  }
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return buffer as ArrayBuffer;
+}
+
+const KST_DATE_TIME = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Seoul',
+  dateStyle: 'short',
+  timeStyle: 'short',
+}); // 'YYYY-MM-DD HH:mm'
+
+// 출석 기록 원본. 기록이 없으면 헤더만 있는 시트가 된다.
+export async function buildAttendanceWorkbook(rows: AttendanceExportRow[]): Promise<ArrayBuffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet('출석 기록');
+  sheet.columns = [
+    { header: '날짜', key: 'date', width: 12 },
+    { header: '반', key: 'className', width: 14 },
+    { header: '학생', key: 'studentName', width: 14 },
+    { header: '상태', key: 'status', width: 8 },
+    { header: '코멘트', key: 'comment', width: 40 },
+    { header: '최종수정시각', key: 'lastModifiedAt', width: 18 },
+  ];
+  styleHeader(sheet.getRow(1));
+  for (const r of rows) {
+    sheet.addRow({
+      ...r,
+      studentName: r.studentName ?? '알 수 없음',
+      lastModifiedAt: KST_DATE_TIME.format(new Date(r.lastModifiedAt)),
+    });
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
