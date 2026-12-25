@@ -16,7 +16,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(178);
+select plan(182);
 
 -- 픽스처(postgres 권한): 학생 25명 전원의 출석 1건씩, 청소년부 1반·초등부 사랑반 주간 총평 1건씩
 insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
@@ -708,6 +708,44 @@ select throws_ok(
 select throws_ok(
   $$ update students set birth_date = (now() at time zone 'Asia/Seoul')::date + 1 where name = '김민준' $$,
   '23514', null, '미래 생년월일 저장 거부');
+
+-- ===== 교사 월간 통계(teacher_month_stats) =====
+-- 대상이 아닌 목사님 소속(...405)과 다른 달 기록은 집계에서 빠져야 한다.
+insert into teacher_attendance (date, member_id, status, recorded_by, last_modified_by)
+select v.date::date, v.member_id::uuid, v.status, '11111111-1111-1111-1111-111111111101', '11111111-1111-1111-1111-111111111101'
+from (values
+  ('2026-08-02', '44444444-4444-4444-4444-444444444402', '출석'),
+  ('2026-08-09', '44444444-4444-4444-4444-444444444402', '지각'),
+  ('2026-08-16', '44444444-4444-4444-4444-444444444402', '공예배'),
+  ('2026-08-23', '44444444-4444-4444-4444-444444444402', '결석'),
+  ('2026-09-06', '44444444-4444-4444-4444-444444444402', '출석'),
+  ('2026-08-02', '44444444-4444-4444-4444-444444444403', '결석'),
+  ('2026-08-02', '44444444-4444-4444-4444-444444444405', '출석'),
+  ('2026-08-02', '44444444-4444-4444-4444-444444444412', '출석')
+) as v(date, member_id, status);
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
+select results_eq(
+  $$ select * from teacher_month_stats('2026-08-15', current_setting('test.youth_dept')::uuid) order by member_id nulls first $$,
+  $$ values (null::uuid, 5, 1, 1, 2, 1, 60),
+            ('44444444-4444-4444-4444-444444444402'::uuid, 4, 1, 1, 1, 1, 75),
+            ('44444444-4444-4444-4444-444444444403'::uuid, 1, 0, 0, 1, 0, 0) $$,
+  '교사 통계: 목사님도 부서 합계·교사별 집계 조회(대상 아닌 소속·다른 달 제외)');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select results_eq(
+  $$ select * from teacher_month_stats('2026-08-01', '66666666-6666-6666-6666-666666666602') order by member_id nulls first $$,
+  $$ values (null::uuid, 1, 1, 0, 0, 0, 100),
+            ('44444444-4444-4444-4444-444444444412'::uuid, 1, 1, 0, 0, 0, 100) $$,
+  '교사 통계: 겸임 교사도 요청한 부서 기록만 집계');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111107","role":"authenticated"}', true);
+select results_eq(
+  $$ select * from teacher_month_stats('2026-08-01', current_setting('test.youth_dept')::uuid) $$,
+  $$ values (null::uuid, 0, 0, 0, 0, 0, null::integer) $$,
+  '교사 통계: 소속이 없는 부서는 0건 합계 행뿐(출석률 null)');
+reset role;
+select ok(
+  not has_function_privilege('anon', 'teacher_month_stats(date, uuid)', 'execute'), '교사 통계: anon 실행 불가');
 
 select * from finish();
 rollback;

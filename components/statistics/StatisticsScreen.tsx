@@ -3,22 +3,25 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ClassStatisticsResult, StatisticsInitialContext } from '@/app/actions/statistics';
+import type { TeacherStatisticsResult } from '@/app/actions/teacherStatistics';
 import type { WeeklyOverview, WeeklyOverviewInitialContext } from '@/app/actions/weeklyReview';
 import type { DashboardData } from '@/lib/dashboard';
 import { DashboardScreen } from './DashboardScreen';
 import { MonthlyStatisticsScreen } from './MonthlyStatisticsScreen';
+import { TeacherStatisticsScreen } from './TeacherStatisticsScreen';
 import { WeeklyOverviewScreen } from './WeeklyOverviewScreen';
 
-export type StatisticsView = 'dashboard' | 'week' | 'month';
+export type StatisticsView = 'dashboard' | 'week' | 'month' | 'teacher';
 type View = StatisticsView;
 
 const TABS: { value: View; label: string }[] = [
   { value: 'dashboard', label: '대시보드' },
   { value: 'week', label: '주별' },
   { value: 'month', label: '월별' },
+  { value: 'teacher', label: '교사' },
 ];
 
-// 통계 화면 셸: 대시보드(기본) · 주별 모아보기 · 월별 서브 탭. 기본 탭이 아니면
+// 통계 화면 셸: 대시보드(기본) · 주별 모아보기 · 월별 · 교사 서브 탭. 기본 탭이 아니면
 // URL에 ?view=가 붙어 새로고침·공유해도 같은 탭이 유지된다(docs/screens/weekly-review.md, admin-dashboard.md).
 export function StatisticsScreen({
   initialView,
@@ -26,6 +29,7 @@ export function StatisticsScreen({
   monthlyInitialResult,
   weeklyInitialContext,
   weeklyInitialResult,
+  teacherInitialResult,
   isPastor,
   dashboardData,
 }: {
@@ -34,6 +38,7 @@ export function StatisticsScreen({
   monthlyInitialResult: ClassStatisticsResult;
   weeklyInitialContext: WeeklyOverviewInitialContext;
   weeklyInitialResult: WeeklyOverview;
+  teacherInitialResult: TeacherStatisticsResult;
   isPastor: boolean;
   dashboardData: DashboardData;
 }) {
@@ -70,6 +75,8 @@ export function StatisticsScreen({
         <DashboardScreen data={dashboardData} onOpenMonthly={() => changeView('month')} />
       ) : view === 'week' ? (
         <WeeklyOverviewScreen initialContext={weeklyInitialContext} initialResult={weeklyInitialResult} isPastor={isPastor} />
+      ) : view === 'teacher' ? (
+        <TeacherStatisticsScreen currentMonth={monthlyInitialContext.defaultMonth} initialResult={teacherInitialResult} />
       ) : (
         <MonthlyStatisticsScreen initialContext={monthlyInitialContext} initialResult={monthlyInitialResult} />
       )}

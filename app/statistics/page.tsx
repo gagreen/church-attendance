@@ -1,5 +1,6 @@
 import { requireTeacher } from '@/lib/auth';
 import { getClassStatistics, getStatisticsInitialContext } from '@/app/actions/statistics';
+import { getTeacherStatistics } from '@/app/actions/teacherStatistics';
 import { getWeeklyOverview, getWeeklyOverviewInitialContext } from '@/app/actions/weeklyReview';
 import { AppHeader } from '@/components/AppHeader';
 import { StatisticsScreen, type StatisticsView } from '@/components/statistics/StatisticsScreen';
@@ -13,15 +14,16 @@ export default async function StatisticsPage({
   const teacher = await requireTeacher();
   const { view } = await searchParams;
   const initialView: StatisticsView =
-    view === 'month' || view === 'week' ? view : 'dashboard';
+    view === 'month' || view === 'week' || view === 'teacher' ? view : 'dashboard';
 
   const [monthlyInitialContext, weeklyInitialContext] = await Promise.all([
     getStatisticsInitialContext(),
     getWeeklyOverviewInitialContext(),
   ]);
-  const [monthlyInitialResult, weeklyInitialResult, dashboardData] = await Promise.all([
+  const [monthlyInitialResult, weeklyInitialResult, teacherInitialResult, dashboardData] = await Promise.all([
     getClassStatistics({ classId: 'all', month: monthlyInitialContext.defaultMonth }),
     getWeeklyOverview({ classId: 'all', weekStart: weeklyInitialContext.defaultWeekStart }),
+    getTeacherStatistics({ month: monthlyInitialContext.defaultMonth }),
     getDashboardData(),
   ]);
 
@@ -34,6 +36,7 @@ export default async function StatisticsPage({
         monthlyInitialResult={monthlyInitialResult}
         weeklyInitialContext={weeklyInitialContext}
         weeklyInitialResult={weeklyInitialResult}
+        teacherInitialResult={teacherInitialResult}
         isPastor={teacher.role === 'pastor'}
         dashboardData={dashboardData}
       />

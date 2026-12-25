@@ -12,6 +12,7 @@ import {
   isSunday,
   isValidMonth,
   sundayOfWeek,
+  sundaysInMonth,
 } from './date';
 
 describe('sundayOfWeek', () => {
@@ -139,5 +140,13 @@ describe('isSameSundayWeek', () => {
   it('다른 주면 false (지난 주 날짜는 복원하지 않는다)', () => {
     expect(isSameSundayWeek('2026-10-04', '2026-10-11')).toBe(false);
     expect(isSameSundayWeek('2026-10-10', '2026-10-11')).toBe(false);
+  });
+});
+
+describe('sundaysInMonth', () => {
+  it('일요일이 4번·5번인 달을 구분한다', () => {
+    expect(sundaysInMonth('2026-02')).toBe(4); // 1일이 일요일인 28일짜리 달
+    expect(sundaysInMonth('2026-08')).toBe(5);
+    expect(sundaysInMonth('2026-09')).toBe(4);
   });
 });
