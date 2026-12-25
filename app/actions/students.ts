@@ -1,15 +1,17 @@
 'use server';
 
+import ExcelJS from 'exceljs';
 import { revalidatePath } from 'next/cache';
-import { DEPARTMENT_ADMIN_ERROR, requireDepartmentAdmin, requireTeacher } from '@/lib/auth';
+import { DEPARTMENT_ADMIN_ERROR, requireDepartmentAdmin, requireTeacher, type Teacher } from '@/lib/auth';
 import { toFailure } from '@/lib/actionResult';
 import { todayInKST } from '@/lib/date';
 import {
-  addStudentNote as insertStudentNote,
+  addStudentNotes,
   deleteStudentNote as removeStudentNote,
   findNoteStudentId,
   getStudentProfile,
-  insertStudent,
+  insertStudents,
+  listImportMatches,
   listStudentNotes,
   updateStudentRow,
 } from '@/lib/db/students';
@@ -22,12 +24,28 @@ import {
 } from '@/lib/auth/permissions';
 import { isGradeOffset, isUuid, isValidEnrolledDate, normalizeName, parseBirthDate } from '@/lib/masterValidation';
 import {
+  IMPORT_MAX_BYTES,
+  IMPORT_MAX_ROWS,
+  candidateFromClient,
+  parseStudentSheet,
+  planImport,
+  validateImportRows,
+  type ImportCandidate,
+  type ImportDepartment,
+  type ImportRow,
+  type ImportRowResult,
+  type PlannedRow,
+} from '@/lib/studentImport';
+import { parsePersonalInfo, type StudentPersonalInfo } from '@/lib/studentPersonalInfo';
+import { listAccessibleClasses } from '@/lib/db/classes';
+import {
   listAttendanceHistoryForYear,
   listAttendanceYearsForStudent,
   type AttendanceStatus,
 } from '@/lib/db/attendance';
 
 export type { AttendanceStatus } from '@/lib/db/attendance';
+export type { ImportRow, ImportRowResult } from '@/lib/studentImport';
 
 export type StudentDetailNote = { id: string; note: string; authorName: string; createdAt: string };
 
@@ -46,6 +64,7 @@ export type StudentDetailResult = {
     gradeLabel: string | null; // 오늘 기준 학년/나이(부서 표시 설정). null = 미지정
     className: string;
     isActive: boolean;
+    personalInfo: StudentPersonalInfo;
   };
   availableYears: number[]; // 이 학생의 기록이 존재하는 연도 목록(드롭다운용)
   notes: StudentDetailNote[];
@@ -86,6 +105,7 @@ export async function getStudentDetail(params: GetStudentDetailParams): Promise<
       gradeLabel: profile.gradeLabel,
       className: profile.className,
       isActive: profile.isActive,
+      personalInfo: profile.personalInfo,
     },
     availableYears,
     notes,
@@ -107,7 +127,7 @@ export async function addStudentNote(params: AddStudentNoteParams): Promise<Save
 
   try {
     await assertStudentsWritable(teacher, [params.studentId]);
-    await insertStudentNote({ studentId: params.studentId, note: trimmed, teacherId: teacher.id });
+    await addStudentNotes([{ studentId: params.studentId, note: trimmed }], teacher.id);
     return { ok: true };
   } catch (e) {
     return toFailure('학생 메모 저장 실패', e, '저장에 실패했습니다. 다시 시도해 주세요.');
@@ -136,6 +156,7 @@ export async function deleteStudentNote(params: DeleteStudentNoteParams): Promis
 
 const BIRTH_DATE_ERROR = '생년월일이 올바르지 않습니다. (오늘 이전 날짜)';
 const GRADE_OFFSET_ERROR = '학년 보정 값이 올바르지 않습니다.';
+const PERSONAL_INFO_ERROR = '추가 정보 값이 올바르지 않습니다.';
 
 export type CreateStudentParams = {
   departmentId: string; // 화면을 렌더할 때의 부서(쿠키의 현재 부서와 다를 수 있다)
@@ -144,6 +165,7 @@ export type CreateStudentParams = {
   birthDate: string | null; // null = 미입력
   gradeOffset: number;
   enrolledDate?: string;
+  personalInfo: StudentPersonalInfo;
 };
 
 export async function createStudent(params: CreateStudentParams): Promise<SaveResult> {
@@ -158,16 +180,21 @@ export async function createStudent(params: CreateStudentParams): Promise<SaveRe
   if (!isGradeOffset(params.gradeOffset)) return { ok: false, error: GRADE_OFFSET_ERROR };
   const enrolledDate = params.enrolledDate ?? todayInKST();
   if (!isValidEnrolledDate(enrolledDate)) return { ok: false, error: '등록일 형식이 올바르지 않습니다.' };
+  const personalInfo = parsePersonalInfo(params.personalInfo);
+  if (!personalInfo) return { ok: false, error: PERSONAL_INFO_ERROR };
 
   try {
     await assertClassesInCurrentDepartment(admin, [params.classId]);
-    await insertStudent({
-      name,
-      classId: params.classId,
-      birthDate: birthDate.birthDate,
-      gradeOffset: params.gradeOffset,
-      enrolledDate,
-    });
+    await insertStudents([
+      {
+        name,
+        classId: params.classId,
+        birthDate: birthDate.birthDate,
+        gradeOffset: params.gradeOffset,
+        enrolledDate,
+        personalInfo,
+      },
+    ]);
     revalidatePath('/settings');
     return { ok: true };
   } catch (e) {
@@ -183,6 +210,7 @@ export type UpdateStudentParams = {
   birthDate?: string | null; // null = 미입력으로 되돌림
   gradeOffset?: number;
   isActive?: boolean;
+  personalInfo?: StudentPersonalInfo; // 보내면 전체 항목을 바꾼다(null = 비움)
 };
 
 export async function updateStudent(params: UpdateStudentParams): Promise<SaveResult> {
@@ -210,6 +238,12 @@ export async function updateStudent(params: UpdateStudentParams): Promise<SaveRe
   if (params.gradeOffset !== undefined && !isGradeOffset(params.gradeOffset)) {
     return { ok: false, error: GRADE_OFFSET_ERROR };
   }
+  let personalInfo: StudentPersonalInfo | undefined;
+  if (params.personalInfo !== undefined) {
+    const parsed = parsePersonalInfo(params.personalInfo);
+    if (!parsed) return { ok: false, error: PERSONAL_INFO_ERROR };
+    personalInfo = parsed;
+  }
 
   try {
     await assertStudentInCurrentDepartment(admin, params.studentId);
@@ -222,10 +256,144 @@ export async function updateStudent(params: UpdateStudentParams): Promise<SaveRe
       birthDate,
       gradeOffset: params.gradeOffset,
       isActive: params.isActive,
+      personalInfo,
     });
     revalidatePath('/settings');
     return { ok: true };
   } catch (e) {
     return toFailure('학생 수정 실패', e, '저장에 실패했습니다. 다시 시도해 주세요.');
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 엑셀 일괄 등록(관리자 전용) — docs/screens/student-import.md
+// ---------------------------------------------------------------------------------------------
+
+export type PreviewStudentImportResult =
+  | { ok: true; rows: ImportRowResult[]; validRows: ImportRow[] }
+  | { ok: false; error: string }; // 파일 자체 오류(형식·시트·필수 열 없음·크기 초과)
+
+export type CommitStudentImportResult =
+  | { ok: true; created: number; updated: number; skipped: ImportRowResult[] }
+  | { ok: false; error: string };
+
+const IMPORT_FORBIDDEN = { ok: false, error: '학생을 등록할 수 있는 부서가 없습니다.' } as const;
+
+// 부서는 행마다 적혀 있으므로 현재 부서 하나가 아니라 호출자가 관리자인 모든 활성 부서를 대상으로 한다.
+async function listImportDepartments(teacher: Teacher): Promise<ImportDepartment[]> {
+  const departments = teacher.memberships.filter((m) => m.role === 'admin').map((m) => m.department);
+  const classes = await Promise.all(departments.map((d) => listAccessibleClasses(d.id)));
+  return departments.map((d, i) => ({ id: d.id, name: d.name, ageDisplay: d.ageDisplay, classes: classes[i] }));
+}
+
+async function checkImport(candidates: ImportCandidate[], departments: ImportDepartment[]): Promise<PlannedRow[]> {
+  const today = todayInKST();
+  const checked = validateImportRows(candidates, departments, today);
+  const existing = await listImportMatches(
+    departments.map((d) => d.id),
+    checked.flatMap((c) => (c.row ? [c.row.birthDate] : []))
+  );
+  return planImport(checked, existing, today);
+}
+
+// 파일을 읽고 검증만 한다(DB 쓰기 없음, 파일은 저장하지 않음).
+export async function previewStudentImport(formData: FormData): Promise<PreviewStudentImportResult> {
+  const teacher = await requireTeacher();
+  if (!teacher.memberships.some((m) => m.role === 'admin')) return IMPORT_FORBIDDEN;
+
+  const file = formData.get('file');
+  if (!(file instanceof File)) return { ok: false, error: '파일을 선택해 주세요.' };
+  if (!file.name.toLowerCase().endsWith('.xlsx')) {
+    return { ok: false, error: '.xlsx 파일만 올릴 수 있습니다. 양식 파일에 작성해 주세요.' };
+  }
+  if (file.size > IMPORT_MAX_BYTES) return { ok: false, error: '파일이 너무 큽니다. (1MB 이하)' };
+
+  const workbook = new ExcelJS.Workbook();
+  try {
+    await workbook.xlsx.load(await file.arrayBuffer());
+  } catch (e) {
+    console.error('학생 명단 파일 읽기 실패:', e);
+    return { ok: false, error: '엑셀 파일을 읽지 못했습니다. 양식 파일에 작성해 주세요.' };
+  }
+
+  try {
+    const departments = await listImportDepartments(teacher);
+    const parsed = parseStudentSheet(workbook, departments);
+    if (!parsed.ok) return parsed;
+
+    const plan = await checkImport(parsed.candidates, departments);
+    return {
+      ok: true,
+      rows: plan.map((p) => p.result),
+      validRows: plan.flatMap((p) => (p.action === 'error' ? [] : [p.row])),
+    };
+  } catch (e) {
+    return toFailure('학생 명단 검증 실패', e, '명단을 확인하지 못했습니다. 다시 시도해 주세요.');
+  }
+}
+
+// 미리보기의 정규화 행을 다시 검증하고 신규/갱신을 다시 판단해 저장한다.
+export async function commitStudentImport(params: { rows: ImportRow[] }): Promise<CommitStudentImportResult> {
+  const teacher = await requireTeacher();
+  if (!teacher.memberships.some((m) => m.role === 'admin')) return IMPORT_FORBIDDEN;
+  const rows: unknown = params?.rows;
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > IMPORT_MAX_ROWS) {
+    return { ok: false, error: '잘못된 요청입니다.' };
+  }
+
+  let created = 0;
+  let updated = 0;
+  let step = '명단 확인';
+  try {
+    const plan = await checkImport(rows.map(candidateFromClient), await listImportDepartments(teacher));
+    const creates = plan.filter((p) => p.action === 'create');
+    const updates = plan.filter((p) => p.action === 'update');
+    const notes: { studentId: string; note: string }[] = [];
+
+    if (creates.length > 0) {
+      step = '신규 학생 등록';
+      const ids = await insertStudents(
+        creates.map(({ row }) => ({
+          name: row.name,
+          classId: row.classId,
+          birthDate: row.birthDate,
+          gradeOffset: row.gradeOffset ?? 0,
+          enrolledDate: row.enrolledDate ?? todayInKST(),
+          personalInfo: row,
+        }))
+      );
+      created = ids.length;
+      creates.forEach(({ note }, i) => note && notes.push({ studentId: ids[i], note }));
+    }
+
+    for (const { row, studentId, note } of updates) {
+      step = `${row.rowNumber}행 ${row.name} 갱신`;
+      await updateStudentRow({
+        studentId,
+        classId: row.classId,
+        gradeOffset: row.gradeOffset ?? undefined,
+        isActive: true,
+        enrolledDate: row.enrolledDate ?? undefined,
+        personalInfo: row,
+        keepBlankPersonalInfo: true,
+      });
+      updated += 1;
+      if (note) notes.push({ studentId, note });
+    }
+
+    if (notes.length > 0) {
+      step = '특이사항 저장';
+      await addStudentNotes(notes, teacher.id);
+    }
+
+    revalidatePath('/settings');
+    return { ok: true, created, updated, skipped: plan.flatMap((p) => (p.action === 'error' ? [p.result] : [])) };
+  } catch (e) {
+    if (created + updated > 0) revalidatePath('/settings');
+    return toFailure(
+      `학생 일괄 등록 실패(${step})`,
+      e,
+      `${step} 중 오류가 발생했습니다. 신규 ${created}명 · 갱신 ${updated}명은 저장됐습니다. 다시 등록하면 이어서 저장됩니다.`
+    );
   }
 }

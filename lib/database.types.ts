@@ -316,37 +316,61 @@ export type Database = {
       }
       students: {
         Row: {
+          baptism: boolean | null
           birth_date: string | null
+          catechumen: boolean | null
           class_id: string
           created_at: string
           enrolled_date: string
           grade: string | null
           grade_offset: number
+          guardian_name: string | null
+          guardian_phone: string | null
+          guardian_relation: string | null
           id: string
+          infant_baptism: boolean | null
           is_active: boolean
           name: string
+          phone: string | null
+          school: string | null
         }
         Insert: {
+          baptism?: boolean | null
           birth_date?: string | null
+          catechumen?: boolean | null
           class_id: string
           created_at?: string
           enrolled_date?: string
           grade?: string | null
           grade_offset?: number
+          guardian_name?: string | null
+          guardian_phone?: string | null
+          guardian_relation?: string | null
           id?: string
+          infant_baptism?: boolean | null
           is_active?: boolean
           name: string
+          phone?: string | null
+          school?: string | null
         }
         Update: {
+          baptism?: boolean | null
           birth_date?: string | null
+          catechumen?: boolean | null
           class_id?: string
           created_at?: string
           enrolled_date?: string
           grade?: string | null
           grade_offset?: number
+          guardian_name?: string | null
+          guardian_phone?: string | null
+          guardian_relation?: string | null
           id?: string
+          infant_baptism?: boolean | null
           is_active?: boolean
           name?: string
+          phone?: string | null
+          school?: string | null
         }
         Relationships: [
           {

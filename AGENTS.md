@@ -30,8 +30,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 구현 현황(화면별 기능, 필요한 마이그레이션, 설계 문서)은 [docs/status.md](docs/status.md)에 있다. 기능을 바꾸면 그 문서를 갱신한다.
 
-- **프로덕션 적용 상태**: `0001`~`0011`은 적용 완료. `0012`·`0013`·`0015`는 **프로덕션 미적용**(로컬에만 적용).
-- **아직 안 된 것**: `grade` 삭제 `0016`(운영 생년월일 입력 후).
+- **프로덕션 적용 상태**: `0001`~`0011`은 적용 완료. `0012`·`0013`·`0015`·`0016`은 **프로덕션 미적용**(로컬에만 적용).
+- **아직 안 된 것**: `grade` 삭제 `0017`(운영 생년월일 입력 후).
 
 이 문서와 `docs/data-model-guide.md`, `docs/permissions.md`, `docs/development.md`, `docs/screens/*.md`가 앞으로 작성될 모든 코드가 따라야 할 확정 사양이다.
 

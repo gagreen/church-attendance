@@ -16,7 +16,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(182);
+select plan(188);
 
 -- 픽스처(postgres 권한): 학생 25명 전원의 출석 1건씩, 청소년부 1반·초등부 사랑반 주간 총평 1건씩
 insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
@@ -451,6 +451,34 @@ select ok(
 update departments set is_active = true where name = '초등부';
 reset role;
 select is((select is_active from departments where name = '초등부'), true, '교회 관리자: 비활성 부서 재활성화 가능');
+
+-- ===== 학생 추가 개인정보·일괄 등록 =====
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select lives_ok(
+  $$ insert into students (name, class_id, birth_date, enrolled_date, school, phone, guardian_name, guardian_relation,
+                           guardian_phone, infant_baptism, catechumen, baptism)
+     values ('일괄등록', '22222222-2222-2222-2222-222222222207', '2015-10-11', '2026-12-01', '학교', '010', '보호자', '모', '010',
+             true, false, null) $$,
+  '개인정보: 부서 관리자는 자기 부서 학생을 추가 정보와 함께 등록');
+select results_eq(
+  $$ update students set enrolled_date = '2026-12-02', school = '새학교', phone = '011', guardian_name = 'ㄱ', guardian_relation = '부',
+       guardian_phone = '011', infant_baptism = false, catechumen = true, baptism = true
+     where name = '일괄등록' returning school, enrolled_date $$,
+  $$ values ('새학교', date '2026-12-02') $$, '개인정보: 부서 관리자는 추가 정보·등록일 수정');
+select throws_ok(
+  $$ insert into students (name, class_id) values ('침범', '22222222-2222-2222-2222-222222222201') $$,
+  '42501', null, '일괄 등록: 다른 부서 반에는 등록 불가');
+
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select is((select phone from students where name = '일괄등록'), '011', '개인정보: 그 반을 볼 수 있는 교사는 조회');
+select is_empty(
+  $$ update students set phone = '012' where name = '일괄등록' returning id $$, '개인정보: 교사는 수정 불가');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
+select is_empty(
+  $$ select phone from students where name = '일괄등록' $$, '개인정보: 다른 부서 목사님은 조회 불가');
+reset role;
+delete from students where name = '일괄등록';
 
 -- ===== 부서 간 학생 이동 =====
 -- 출발(using)·도착(with check) 반 모두 그 부서 관리자여야 한다. 과거 출석은 당시 반에 남고 메모는 학생을 따라간다.

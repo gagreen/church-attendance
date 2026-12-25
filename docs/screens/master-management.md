@@ -83,6 +83,7 @@ type SetShowLateButtonParams = { value: boolean };
 - 목록(현재 부서 반의 학생): 이름, 반, 학년(오늘 기준 계산값, 생년월일이 없으면 기존 `grade` 폴백), 활성 여부, 등록일(`enrolled_date`). 생년월일이 없으면 `생년월일 미입력` 표시, 목록 위에 미입력 활성 학생 수 안내.
 - 신규 등록: 이름 · 반 · 생년월일(선택) · 학년 보정(−3~+3, 기본 0) · 등록일(기본값 오늘) 입력 → `students` insert. 입력값으로 계산한 학년·나이를 오늘 기준으로 미리 보여준다.
 - 수정: 반 이동(`class_id` 변경 — [data-model-guide.md](../data-model-guide.md#반-이동-처리)대로 과거 `attendance.class_id`는 건드리지 않음), 생년월일·학년 보정 변경, 활성/비활성 토글. 기존 `grade`는 더 이상 쓰지 않는다(읽기 전용 폴백).
+- 추가 개인정보(학교·전화번호·보호자·세례, 모두 선택)는 등록·수정 화면에서 함께 입력한다. 여러 명은 `엑셀로 일괄 등록`으로 올린다 — [student-import.md](student-import.md).
 - 미래 생년월일·범위 밖 보정값은 Server Action과 DB check가 모두 거부한다.
 - **부서 간 이동**: 수정 화면의 반 선택에 "다른 부서: {부서}" 그룹으로 호출자가 관리자인 다른 활성 부서의 반이 함께 나온다(교회 관리자는 모든 활성 부서). 출발(현재 부서)·도착 부서 모두 관리자여야 하고, Server Action(`assertClassesAdministrable`)과 RLS(`students_write`의 using·with check)가 같은 조건을 강제한다. 과거 출석은 당시 반=당시 부서에 남고, 학생 메모는 학생을 따라 도착 부서에서 보인다. 새 학생 등록은 현재 부서 반에만 한다.
 
@@ -97,6 +98,7 @@ type CreateStudentParams = {
   birthDate: string | null; // YYYY-MM-DD, null = 미입력
   gradeOffset: number;      // -3 ~ 3
   enrolledDate?: string;
+  personalInfo: StudentPersonalInfo; // lib/studentPersonalInfo.ts
 };
 type UpdateStudentParams = {
   studentId: string;
@@ -105,6 +107,7 @@ type UpdateStudentParams = {
   birthDate?: string | null;
   gradeOffset?: number;
   isActive?: boolean;
+  personalInfo?: StudentPersonalInfo; // 보내면 전체 항목을 바꾼다(null = 비움)
 };
 ```
 

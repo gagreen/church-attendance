@@ -6,6 +6,8 @@ import { createStudent, updateStudent } from '@/app/actions/students';
 import type { ClassAdminRow, OtherDepartmentClasses, StudentAdminRow } from '@/app/actions/settings';
 import { todayInKST } from '@/lib/date';
 import { ageOf, formatGrade, gradeNumberOf } from '@/lib/studentAge';
+import { EMPTY_PERSONAL_INFO, PERSONAL_BOOLEAN_FIELDS, PERSONAL_TEXT_FIELDS } from '@/lib/studentPersonalInfo';
+import { StudentImportSheet } from './StudentImportSheet';
 import {
   Field,
   SectionHeader,
@@ -42,6 +44,7 @@ export function StudentsTab({
   const departmentId = useDepartmentId();
   // 'new' = 새 학생 등록, StudentAdminRow = 수정, null = 닫힘
   const [form, setForm] = useState<'new' | StudentAdminRow | null>(null);
+  const [importing, setImporting] = useState(false);
   const noActiveClass = !classes.some((c) => c.isActive);
   const missingBirthDate = students.filter((s) => s.isActive && !s.birthDate).length;
 
@@ -50,13 +53,21 @@ export function StudentsTab({
       <SectionHeader
         title={`학생 (${students.filter((s) => s.isActive).length}명 활성)`}
         action={
-          <button
-            type="button"
-            onClick={() => (noActiveClass ? showToast('먼저 반 탭에서 반을 등록해 주세요.') : setForm('new'))}
-            className={secondaryButtonClass}
-          >
-            + 새 학생 등록
-          </button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <a href="/settings/student-import-template" className={secondaryButtonClass}>
+              양식 내려받기
+            </a>
+            <button type="button" onClick={() => setImporting(true)} className={secondaryButtonClass}>
+              엑셀로 일괄 등록
+            </button>
+            <button
+              type="button"
+              onClick={() => (noActiveClass ? showToast('먼저 반 탭에서 반을 등록해 주세요.') : setForm('new'))}
+              className={secondaryButtonClass}
+            >
+              + 새 학생 등록
+            </button>
+          </div>
         }
       />
       {missingBirthDate > 0 && (
@@ -102,6 +113,7 @@ export function StudentsTab({
         </ul>
       )}
 
+      {importing && <StudentImportSheet onClose={() => setImporting(false)} />}
       {form && (
         <StudentFormSheet
           key={form === 'new' ? 'new' : form.id}
@@ -138,6 +150,7 @@ function StudentFormSheet({
   const [gradeOffset, setGradeOffset] = useState(target?.gradeOffset ?? 0);
   const [today] = useState(() => todayInKST());
   const [enrolledDate, setEnrolledDate] = useState(today);
+  const [personalInfo, setPersonalInfo] = useState(target?.personalInfo ?? EMPTY_PERSONAL_INFO);
 
   // 수정 중인 학생의 현재 반이 비활성이어도 선택지에 남겨서, 반을 건드리지 않고 다른 항목만 저장할 수 있게 한다.
   const classOptions = classes.filter((c) => c.isActive || c.id === target?.classId);
@@ -149,7 +162,10 @@ function StudentFormSheet({
     ? name.trim() !== target.name ||
       classId !== target.classId ||
       birthDate !== (target.birthDate ?? '') ||
-      gradeOffset !== target.gradeOffset
+      gradeOffset !== target.gradeOffset ||
+      [...PERSONAL_TEXT_FIELDS, ...PERSONAL_BOOLEAN_FIELDS].some(
+        ({ key }) => personalInfo[key] !== target.personalInfo[key]
+      )
     : true;
   const canSubmit = name.trim() !== '' && classId !== '' && dirty && !pending;
 
@@ -165,6 +181,7 @@ function StudentFormSheet({
             classId,
             birthDate: birthDate === '' ? null : birthDate,
             gradeOffset,
+            personalInfo,
           })
         : createStudent({
             departmentId,
@@ -173,6 +190,7 @@ function StudentFormSheet({
             birthDate: birthDate === '' ? null : birthDate,
             gradeOffset,
             enrolledDate,
+            personalInfo,
           })
     );
     if (ok) onClose();
@@ -252,6 +270,33 @@ function StudentFormSheet({
             />
           </Field>
         )}
+        {PERSONAL_TEXT_FIELDS.map(({ key, label }) => (
+          <Field key={key} label={label}>
+            <input
+              type={key === 'phone' || key === 'guardianPhone' ? 'tel' : 'text'}
+              value={personalInfo[key] ?? ''}
+              onChange={(e) => setPersonalInfo({ ...personalInfo, [key]: e.target.value || null })}
+              className={inputClass}
+            />
+          </Field>
+        ))}
+        <div className="grid grid-cols-3 gap-2">
+          {PERSONAL_BOOLEAN_FIELDS.map(({ key, label }) => (
+            <Field key={key} label={label}>
+              <select
+                value={personalInfo[key] === null ? '' : personalInfo[key] ? 'O' : 'X'}
+                onChange={(e) =>
+                  setPersonalInfo({ ...personalInfo, [key]: e.target.value === '' ? null : e.target.value === 'O' })
+                }
+                className={inputClass}
+              >
+                <option value="">모름</option>
+                <option value="O">O</option>
+                <option value="X">X</option>
+              </select>
+            </Field>
+          ))}
+        </div>
         <button type="submit" disabled={!canSubmit || (!target && enrolledDate === '')} className={primaryButtonClass}>
           {pending ? '저장 중…' : target ? '저장' : '등록'}
         </button>

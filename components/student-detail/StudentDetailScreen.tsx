@@ -12,6 +12,7 @@ import {
 import { saveAttendanceComment, saveAttendanceStatus, type AttendanceStatus } from '@/app/actions/attendance';
 import { formatDateDotted, formatDateLabel } from '@/lib/date';
 import { AttendanceStatusRow } from '@/components/shared/AttendanceStatusRow';
+import { PERSONAL_BOOLEAN_FIELDS, PERSONAL_TEXT_FIELDS, type StudentPersonalInfo } from '@/lib/studentPersonalInfo';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -193,6 +194,8 @@ export function StudentDetailScreen({
         </div>
       </header>
 
+      <PersonalInfoSection info={detail.student.personalInfo} />
+
       <section className="mx-auto w-full max-w-3xl border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <h2 className="mb-2 text-sm font-semibold">프로필 메모</h2>
 
@@ -315,5 +318,43 @@ export function StudentDetailScreen({
         </div>
       )}
     </main>
+  );
+}
+
+// 입력된 항목만 보여준다. 수정은 설정 > 학생 탭에서 관리자가 한다.
+function PersonalInfoSection({ info }: { info: StudentPersonalInfo }) {
+  const texts = PERSONAL_TEXT_FIELDS.filter(({ key }) => info[key] !== null);
+  const flags = PERSONAL_BOOLEAN_FIELDS.filter(({ key }) => info[key] !== null);
+
+  return (
+    <section className="mx-auto w-full max-w-3xl border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+      <h2 className="mb-2 text-sm font-semibold">학생 정보</h2>
+      {texts.length + flags.length === 0 ? (
+        <p className="text-sm text-zinc-400">등록된 정보가 없습니다.</p>
+      ) : (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+          {texts.map(({ key, label }) => (
+            <div key={key} className="min-w-0">
+              <dt className="text-xs text-zinc-400">{label}</dt>
+              <dd className="break-words">
+                {key === 'phone' || key === 'guardianPhone' ? (
+                  <a href={`tel:${info[key]}`} className="underline underline-offset-2">
+                    {info[key]}
+                  </a>
+                ) : (
+                  info[key]
+                )}
+              </dd>
+            </div>
+          ))}
+          {flags.map(({ key, label }) => (
+            <div key={key}>
+              <dt className="text-xs text-zinc-400">{label}</dt>
+              <dd>{info[key] ? 'O' : 'X'}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
   );
 }

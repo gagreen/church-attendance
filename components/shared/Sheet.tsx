@@ -10,11 +10,13 @@ export function Sheet({
   open,
   onClose,
   title,
+  wide = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  wide?: boolean; // PC에서 표가 들어갈 만큼 넓게
   children: React.ReactNode;
 }) {
   useEffect(() => {
@@ -41,7 +43,7 @@ export function Sheet({
         className="absolute inset-0 bg-black/40"
         onClick={onClose}
       />
-      <div className="relative z-10 max-h-[80vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:max-w-sm sm:rounded-2xl dark:bg-zinc-900">
+      <div className={`relative z-10 max-h-[80vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:rounded-2xl dark:bg-zinc-900 ${wide ? 'sm:max-w-3xl' : 'sm:max-w-sm'}`}>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-semibold">{title}</h2>
           <button

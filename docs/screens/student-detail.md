@@ -43,6 +43,10 @@
 - 학생 이름, 현재 `grade`(없으면 "미지정") · 현재 `classes.name`.
 - `students.is_active = false`인 학생은 옆에 "비활성" 뱃지를 표시한다. 출석 입력 화면의 학생 리스트에서는 비활성 학생을 완전히 제외하지만, 이 화면은 **과거 기록 열람** 목적이므로 비활성 학생도 조회 가능해야 한다(전출/졸업한 학생의 지난 출석 이력도 남아 있어야 함) — 다만 현재는 이 화면으로 들어오는 진입 경로가 "출석 입력 화면에서 이름 탭"뿐이라 비활성 학생 진입 경로는 아직 없다. 학생 마스터 관리 화면(P3)에서 진입 경로가 생기기 전까지는 실사용에 노출되지 않는 케이스지만, 화면 자체는 비활성 학생 데이터를 받아도 정상 동작하도록 만든다.
 
+## 학생 정보
+
+상단바와 프로필 메모 사이에 추가 개인정보(학교·학생 전화번호·보호자 이름/관계/전화번호·유아세례·학습·세례/입교) 중 입력된 항목만 보여 준다. 전화번호는 누르면 전화가 걸린다. 이 화면에서는 수정하지 않고, 설정 > 학생 탭에서 부서 관리자가 수정한다. 조회 범위는 학생 행과 같다.
+
 ## 프로필 메모 (`student_notes`)
 
 - **수정은 지원하지 않고 삭제만 지원**한다 — `student_notes` 테이블에 `updated_at` 컬럼이 없고 "지속 특이사항이 시간에 따라 쌓이는 기록"이라는 취지상 수정 UI는 두지 않는다. 잘못 쓴 메모는 삭제 후 다시 등록한다. 삭제는 확인 대화상자를 거치는 하드 삭제이며(되돌릴 수 없음), 작성자와 무관하게 쓰기 권한이 있는 교사·관리자면 누구나 지울 수 있다(과거 기록 수정 잠금 없음 원칙과 동일한 기조). DB 권한은 `0005_student_notes_delete.sql`에서 `delete`를 GRANT하고, 행 단위 허용 범위는 기존 RLS `student_notes_write`가 결정한다.
@@ -94,6 +98,7 @@ type StudentDetailResult = {
     grade: '중1' | '중2' | '중3' | '고1' | '고2' | '고3' | null;
     className: string;
     isActive: boolean;
+    personalInfo: StudentPersonalInfo; // lib/studentPersonalInfo.ts
   };
   availableYears: number[]; // 이 학생의 기록이 존재하는 연도 목록(드롭다운용)
   notes: { id: string; note: string; authorName: string; createdAt: string }[];

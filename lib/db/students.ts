@@ -1,8 +1,10 @@
 import { createClient } from '@/lib/supabase/server';
-import type { TablesInsert, TablesUpdate } from '@/lib/database.types';
+import type { Tables, TablesInsert, TablesUpdate } from '@/lib/database.types';
 import { assertAffected } from '@/lib/db/errors';
 import type { Department } from '@/lib/db/teachers';
 import { studentAge } from '@/lib/studentAge';
+import type { ExistingStudent } from '@/lib/studentImport';
+import type { StudentPersonalInfo } from '@/lib/studentPersonalInfo';
 
 // 학년·나이 rank 내림차순(null = 미지정은 맨 아래) + name(가나다) asc로 정렬한다.
 // 화면/Server Action에서 직접 정렬 로직을 짜지 않고 이 함수를 쓴다. rank는 lib/studentAge가 계산한다.
@@ -29,6 +31,47 @@ function ageOf(row: AgeColumns, department: Department, date: string) {
     date
   );
   return { gradeLabel: age.label, ageRank: age.rank };
+}
+
+const PERSONAL_COLUMNS =
+  'school, phone, guardian_name, guardian_relation, guardian_phone, infant_baptism, catechumen, baptism';
+
+type PersonalColumns = Pick<
+  Tables<'students'>,
+  | 'school'
+  | 'phone'
+  | 'guardian_name'
+  | 'guardian_relation'
+  | 'guardian_phone'
+  | 'infant_baptism'
+  | 'catechumen'
+  | 'baptism'
+>;
+
+function fromPersonalColumns(row: PersonalColumns): StudentPersonalInfo {
+  return {
+    school: row.school,
+    phone: row.phone,
+    guardianName: row.guardian_name,
+    guardianRelation: row.guardian_relation,
+    guardianPhone: row.guardian_phone,
+    infantBaptism: row.infant_baptism,
+    catechumen: row.catechumen,
+    baptism: row.baptism,
+  };
+}
+
+function toPersonalColumns(info: StudentPersonalInfo): PersonalColumns {
+  return {
+    school: info.school,
+    phone: info.phone,
+    guardian_name: info.guardianName,
+    guardian_relation: info.guardianRelation,
+    guardian_phone: info.guardianPhone,
+    infant_baptism: info.infantBaptism,
+    catechumen: info.catechumen,
+    baptism: info.baptism,
+  };
 }
 
 export type ActiveStudent = {
@@ -71,6 +114,7 @@ export type StudentProfile = {
   classId: string;
   className: string;
   isActive: boolean;
+  personalInfo: StudentPersonalInfo;
 };
 
 // 학생 상세 화면의 상단바용 기본 정보. 출석 입력 화면(listActiveStudents)과 달리 is_active=false인
@@ -85,7 +129,7 @@ export async function getStudentProfile(
 
   const { data, error } = await supabase
     .from('students')
-    .select(`name, class_id, is_active, ${AGE_COLUMNS}`)
+    .select(`name, class_id, is_active, ${AGE_COLUMNS}, ${PERSONAL_COLUMNS}`)
     .eq('id', studentId)
     .maybeSingle();
   if (error) throw new Error(`students 조회 실패: ${error.message}`);
@@ -104,6 +148,7 @@ export async function getStudentProfile(
     classId: data.class_id,
     className: klass?.name ?? '',
     isActive: data.is_active,
+    personalInfo: fromPersonalColumns(data),
   };
 }
 
@@ -138,16 +183,14 @@ export async function listStudentNotes(studentId: string): Promise<StudentNote[]
   }));
 }
 
-type AddStudentNoteParams = { studentId: string; note: string; teacherId: string };
-
-export async function addStudentNote(params: AddStudentNoteParams): Promise<void> {
+export async function addStudentNotes(notes: { studentId: string; note: string }[], teacherId: string): Promise<void> {
   const supabase = await createClient();
 
-  const { error } = await supabase.from('student_notes').insert({
-    student_id: params.studentId,
-    note: params.note,
-    created_by: params.teacherId,
-  } satisfies TablesInsert<'student_notes'>);
+  const { error } = await supabase.from('student_notes').insert(
+    notes.map(
+      (n) => ({ student_id: n.studentId, note: n.note, created_by: teacherId }) satisfies TablesInsert<'student_notes'>
+    )
+  );
   if (error) throw new Error(`student_notes 저장 실패: ${error.message}`);
 }
 
@@ -200,6 +243,7 @@ export type StudentAdminRow = {
   gradeLabel: string | null; // 오늘 기준 표시값(생년월일이 없으면 기존 학년 폴백)
   isActive: boolean;
   enrolledDate: string;
+  personalInfo: StudentPersonalInfo;
 };
 
 // 현재 부서의 비활성 학생까지 포함한 전체 목록. 활성 학생이 먼저, 그 안에서 반(이름) → 학년 → 이름 순.
@@ -208,7 +252,7 @@ export async function listStudentsForAdmin(department: Department, today: string
 
   const { data, error } = await supabase
     .from('students')
-    .select(`id, name, class_id, is_active, enrolled_date, ${AGE_COLUMNS}, classes!inner(name, department_id)`)
+    .select(`id, name, class_id, is_active, enrolled_date, ${AGE_COLUMNS}, ${PERSONAL_COLUMNS}, classes!inner(name, department_id)`)
     .eq('classes.department_id', department.id);
   if (error) throw new Error(`students 조회 실패: ${error.message}`);
 
@@ -221,6 +265,7 @@ export async function listStudentsForAdmin(department: Department, today: string
     gradeOffset: s.grade_offset,
     isActive: s.is_active,
     enrolledDate: s.enrolled_date,
+    personalInfo: fromPersonalColumns(s),
     ...ageOf(s, department, today),
   }));
   // sort는 안정 정렬이라 학년 → 이름 순서가 반 안에서 유지된다.
@@ -229,22 +274,59 @@ export async function listStudentsForAdmin(department: Department, today: string
   );
 }
 
-export async function insertStudent(params: {
+// 일괄 등록의 신규/갱신 판단용: 해당 부서들에서 생년월일이 목록에 있거나 아직 없는 학생(비활성 포함)과 메모.
+// shortcut: API max_rows(1,000행)를 넘으면 잘린다. 부서 학생이 수백 명을 넘으면 range로 나눠 읽는다.
+export async function listImportMatches(departmentIds: string[], birthDates: string[]): Promise<ExistingStudent[]> {
+  if (birthDates.length === 0) return [];
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from('students')
+    .select('id, name, birth_date, grade_offset, class_id, is_active, classes!inner(department_id), student_notes(note)')
+    .in('classes.department_id', departmentIds)
+    .or(`birth_date.is.null,birth_date.in.(${[...new Set(birthDates)].join(',')})`);
+  if (error) throw new Error(`students 조회 실패: ${error.message}`);
+
+  return (data ?? []).map((s) => ({
+    id: s.id,
+    name: s.name,
+    birthDate: s.birth_date,
+    gradeOffset: s.grade_offset,
+    classId: s.class_id,
+    departmentId: s.classes.department_id,
+    isActive: s.is_active,
+    notes: s.student_notes.map((n) => n.note),
+  }));
+}
+
+export type NewStudent = {
   name: string;
   classId: string;
   birthDate: string | null;
   gradeOffset: number;
   enrolledDate: string;
-}): Promise<void> {
+  personalInfo: StudentPersonalInfo;
+};
+
+// 한 문장으로 저장하므로 전부 저장되거나 전부 실패한다. 반환: 넘긴 순서대로의 학생 id.
+export async function insertStudents(students: NewStudent[]): Promise<string[]> {
   const supabase = await createClient();
-  const { error } = await supabase.from('students').insert({
-    name: params.name,
-    class_id: params.classId,
-    birth_date: params.birthDate,
-    grade_offset: params.gradeOffset,
-    enrolled_date: params.enrolledDate,
-  } satisfies TablesInsert<'students'>);
+  const rows = students.map(
+    (s) =>
+      ({
+        id: crypto.randomUUID(),
+        name: s.name,
+        class_id: s.classId,
+        birth_date: s.birthDate,
+        grade_offset: s.gradeOffset,
+        enrolled_date: s.enrolledDate,
+        ...toPersonalColumns(s.personalInfo),
+      }) satisfies TablesInsert<'students'>
+  );
+
+  const { error } = await supabase.from('students').insert(rows);
   if (error) throw new Error(`students 저장 실패: ${error.message}`);
+  return rows.map((r) => r.id);
 }
 
 // 반 이동(class_id 변경)은 과거 attendance.class_id를 건드리지 않는다 — 과거 기록은 "그 당시 반" 기준으로
@@ -256,6 +338,9 @@ export async function updateStudentRow(params: {
   birthDate?: string | null;
   gradeOffset?: number;
   isActive?: boolean;
+  enrolledDate?: string;
+  personalInfo?: StudentPersonalInfo;
+  keepBlankPersonalInfo?: boolean; // true면 personalInfo의 null 항목은 기존 값을 유지한다
 }): Promise<void> {
   const supabase = await createClient();
 
@@ -265,6 +350,14 @@ export async function updateStudentRow(params: {
   if (params.birthDate !== undefined) update.birth_date = params.birthDate;
   if (params.gradeOffset !== undefined) update.grade_offset = params.gradeOffset;
   if (params.isActive !== undefined) update.is_active = params.isActive;
+  if (params.enrolledDate !== undefined) update.enrolled_date = params.enrolledDate;
+  if (params.personalInfo !== undefined) {
+    const entries = Object.entries(toPersonalColumns(params.personalInfo));
+    Object.assign(
+      update,
+      Object.fromEntries(params.keepBlankPersonalInfo ? entries.filter(([, value]) => value !== null) : entries)
+    );
+  }
 
   const { data, error } = await supabase.from('students').update(update).eq('id', params.studentId).select('id');
   if (error) throw new Error(`students 수정 실패: ${error.message}`);
