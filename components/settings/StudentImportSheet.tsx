@@ -4,20 +4,21 @@ import { useState } from 'react';
 import {
   commitStudentImport,
   previewStudentImport,
+  type ImportNewClass,
   type ImportRow,
   type ImportRowResult,
 } from '@/app/actions/students';
 import { Sheet } from '@/components/shared/Sheet';
-import { inputClass, primaryButtonClass, secondaryButtonClass, useAction } from '@/components/shared/ui';
+import { Toggle, inputClass, primaryButtonClass, secondaryButtonClass, useAction } from '@/components/shared/ui';
 import { IMPORT_MAX_BYTES } from '@/lib/studentImport';
 
-type Preview = { rows: ImportRowResult[]; validRows: ImportRow[] };
+type Preview = { rows: ImportRowResult[]; validRows: ImportRow[]; newClasses: ImportNewClass[] };
 type Done = { created: number; updated: number; skipped: ImportRowResult[] };
 
 function resultText(row: ImportRowResult): string {
   if (row.action === 'error') return `오류: ${row.errors.join(' / ')}`;
-  if (row.action === 'create') return '신규';
-  return row.changes.length > 0 ? `갱신(${row.changes.join(', ')})` : '갱신';
+  const label = row.action === 'create' ? '신규' : '갱신';
+  return row.changes.length > 0 ? `${label}(${row.changes.join(', ')})` : label;
 }
 
 export function StudentImportSheet({ onClose }: { onClose: () => void }) {
@@ -25,6 +26,7 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const { pending, run } = useAction(setError);
   const [file, setFile] = useState<File | null>(null);
+  const [createClasses, setCreateClasses] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [done, setDone] = useState<Done | null>(null);
 
@@ -34,13 +36,13 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
     setError(next && next.size > IMPORT_MAX_BYTES ? '파일이 너무 큽니다. (1MB 이하)' : null);
   }
 
-  function validate(e: React.FormEvent) {
-    e.preventDefault();
+  function validate(createClasses: boolean) {
     if (!file) return;
     setError(null);
     setPreview(null);
     const formData = new FormData();
     formData.set('file', file);
+    formData.set('createClasses', String(createClasses));
     run(async () => {
       const result = await previewStudentImport(formData);
       if (result.ok) setPreview(result);
@@ -48,10 +50,15 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
     });
   }
 
+  function toggleCreateClasses(next: boolean) {
+    setCreateClasses(next);
+    if (preview) validate(next);
+  }
+
   function commit({ rows, validRows }: Preview) {
     setError(null);
     run(async () => {
-      const result = await commitStudentImport({ rows: validRows });
+      const result = await commitStudentImport({ rows: validRows, createClasses });
       if (result.ok) {
         const skipped = [...rows.filter((r) => r.action === 'error'), ...result.skipped];
         setDone({ ...result, skipped: skipped.sort((a, b) => a.rowNumber - b.rowNumber) });
@@ -77,7 +84,13 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <form onSubmit={validate} className="flex flex-col gap-2 sm:flex-row">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              validate(createClasses);
+            }}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
             <input
               type="file"
               accept=".xlsx"
@@ -94,6 +107,20 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
               {pending && !preview ? '검증 중…' : '검증하기'}
             </button>
           </form>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium">없는 반은 새로 만들기</p>
+              <p className="text-xs text-zinc-500">
+                끄면 없는 반이 적힌 행은 오류가 됩니다. 켜면 이름이 같은 비활성 반은 다시 활성화합니다.
+              </p>
+            </div>
+            <Toggle
+              checked={createClasses}
+              onChange={toggleCreateClasses}
+              disabled={pending}
+              label="없는 반은 새로 만들기"
+            />
+          </div>
           <p className="text-xs text-zinc-500">
             양식 파일(.xlsx, 1MB·200명 이하)에 작성해 주세요. 이름과 생년월일이 같은 학생은 새로 만들지 않고 갱신합니다.
           </p>
@@ -112,6 +139,7 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
               <p role="status" className="text-sm font-semibold">
                 신규 {count('create')} · 갱신 {count('update')} · 오류 {count('error')}
               </p>
+              {preview.newClasses.length > 0 && <NewClasses classes={preview.newClasses} />}
               <ResultRows rows={preview.rows} />
               <div className="flex justify-end gap-2">
                 <button type="button" disabled={pending} onClick={onClose} className={secondaryButtonClass}>
@@ -131,6 +159,21 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
         </div>
       )}
     </Sheet>
+  );
+}
+
+function NewClasses({ classes }: { classes: ImportNewClass[] }) {
+  return (
+    <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/20 dark:text-amber-200">
+      <p className="font-semibold">등록하면 만들거나 다시 활성화할 반 {classes.length}개 — 오타가 없는지 확인해 주세요.</p>
+      <ul className="mt-1 list-disc pl-5">
+        {classes.map((c) => (
+          <li key={`${c.departmentId} ${c.name}`}>
+            {c.departmentName} · {c.name} · {c.inactiveClassId ? '다시 활성화' : '새로 만들기'} · {c.studentCount}명
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

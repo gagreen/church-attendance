@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import {
   candidateFromClient,
+  listNewClasses,
   parseStudentSheet,
   planImport,
   validateImportRows,
@@ -12,8 +13,12 @@ import {
 
 const TODAY = '2026-12-25';
 const DEPARTMENTS: ImportDepartment[] = [
-  { id: 'd1', name: '초등부', ageDisplay: 'grade', classes: [{ id: 'c1', name: '사랑반' }, { id: 'c2', name: 'Joy반' }] },
-  { id: 'd2', name: '청소년부', ageDisplay: 'age', classes: [{ id: 'c3', name: '1반' }] },
+  { id: 'd1', name: '초등부', ageDisplay: 'grade', classes: [
+    { id: 'c1', name: '사랑반', isActive: true },
+    { id: 'c2', name: 'Joy반', isActive: true },
+    { id: 'c4', name: 'Old반', isActive: false },
+  ] },
+  { id: 'd2', name: '청소년부', ageDisplay: 'age', classes: [{ id: 'c3', name: '1반', isActive: true }] },
 ];
 const TEMPLATE = path.resolve(__dirname, '../docs/templates/학생-일괄등록-양식.xlsx');
 
@@ -34,9 +39,13 @@ function makeBook(rows: Record<string, ExcelJS.CellValue>[], headers = [...new S
 }
 
 function check(...rows: Record<string, ExcelJS.CellValue>[]) {
+  return checkWith(false, rows);
+}
+
+function checkWith(createClasses: boolean, rows: Record<string, ExcelJS.CellValue>[]) {
   const parsed = parseStudentSheet(makeBook(rows), DEPARTMENTS);
   if (!parsed.ok) throw new Error(parsed.error);
-  return validateImportRows(parsed.candidates, DEPARTMENTS, TODAY);
+  return validateImportRows(parsed.candidates, DEPARTMENTS, TODAY, createClasses);
 }
 
 describe('양식 파일', () => {
@@ -50,7 +59,7 @@ describe('양식 파일', () => {
     sheet.getCell('C2').value = '홍길동';
     const parsed = parseStudentSheet(workbook, DEPARTMENTS);
     if (!parsed.ok) throw new Error(parsed.error);
-    const [checked, ...rest] = validateImportRows(parsed.candidates, DEPARTMENTS, TODAY);
+    const [checked, ...rest] = validateImportRows(parsed.candidates, DEPARTMENTS, TODAY, false);
 
     expect(rest).toEqual([]);
     expect(checked.errors).toEqual([]);
@@ -58,6 +67,7 @@ describe('양식 파일', () => {
       rowNumber: 2,
       name: '홍길동',
       classId: 'c1',
+      newClass: null,
       birthDate: '2015-10-11',
       gradeOffset: 1,
       enrolledDate: '2025-11-21',
@@ -168,11 +178,18 @@ describe('validateImportRows', () => {
 
   it('확정 요청의 행도 같은 규칙으로 검증한다', () => {
     const [{ row }] = check(ROW);
-    const recheck = (value: unknown) => validateImportRows([candidateFromClient(value)], DEPARTMENTS, TODAY)[0].row;
+    const recheck = (value: unknown) => validateImportRows([candidateFromClient(value)], DEPARTMENTS, TODAY, true)[0].row;
     expect(recheck(row)).toEqual(row);
 
     const tampered = [
       { ...row, classId: 'other' },
+      { ...row, classId: 'c4' },
+      { ...row, classId: null },
+      { ...row, newClass: { departmentId: 'other', name: '새반' } },
+      { ...row, newClass: { departmentId: 'd1', name: ' ' } },
+      { ...row, newClass: { departmentId: 'd1', name: '가'.repeat(51) } },
+      { ...row, newClass: { departmentId: 'd1', name: 1 } },
+      { ...row, newClass: 'x' },
       { ...row, gradeOffset: 4 },
       { ...row, gradeOffset: undefined },
       { ...row, birthDate: null },
@@ -228,5 +245,81 @@ describe('planImport', () => {
   it('같은 메모는 다시 추가하지 않는다', () => {
     expect(plan([same], { 특이사항: ' 땅콩 알레르기 ' })).toMatchObject({ note: null });
     expect(plan([same], { 특이사항: '새 메모' })).toMatchObject({ note: '새 메모' });
+  });
+});
+
+describe('없는 반 만들기', () => {
+  const planRows = (rows: Record<string, ExcelJS.CellValue>[], existing: ExistingStudent[] = []) =>
+    planImport(checkWith(true, rows), existing, TODAY);
+
+  it('꺼져 있으면 없는 반·비활성 반은 오류이고, 확정 요청의 newClass도 받지 않는다', () => {
+    const [off] = check({ ...ROW, '반*': 'old반' });
+    expect(off).toMatchObject({ row: null, errors: ['없는 반 "old반"'] });
+
+    const [{ row }] = checkWith(true, [{ ...ROW, '반*': '새반' }]);
+    const [recheck] = validateImportRows([candidateFromClient(row)], DEPARTMENTS, TODAY, false);
+    expect(recheck).toMatchObject({ row: null, errors: ['없는 반 "새반"'] });
+  });
+
+  it('대소문자만 다른 이름은 처음 나온 표기의 한 반으로 묶고, 비활성 반은 다시 활성화로 구분한다', () => {
+    const plan = planRows([
+      { ...ROW, '반*': 'New반' },
+      { ...ROW, '이름*': '김철수', '반*': ' new반 ' },
+      { ...ROW, '이름*': '이영희', '반*': 'old반' },
+      { ...ROW, '이름*': '박민수' },
+    ]);
+    expect(plan.map((p) => [p.result.className, p.result.changes])).toEqual([
+      ['New반', ['반 생성']],
+      ['New반', ['반 생성']],
+      ['Old반', ['반 다시 활성화']],
+      ['사랑반', []],
+    ]);
+    expect(listNewClasses(plan, DEPARTMENTS)).toEqual([
+      { departmentId: 'd1', departmentName: '초등부', name: 'New반', inactiveClassId: null, studentCount: 2 },
+      { departmentId: 'd1', departmentName: '초등부', name: 'Old반', inactiveClassId: 'c4', studentCount: 1 },
+    ]);
+  });
+
+  it('같은 이름이라도 부서가 다르면 다른 반이다', () => {
+    const plan = planRows([
+      { ...ROW, '반*': '새반' },
+      { ...ROW, '이름*': '김철수', '부서*': '청소년부', '반*': '새반' },
+    ]);
+    expect(listNewClasses(plan, DEPARTMENTS).map((c) => c.departmentId)).toEqual(['d1', 'd2']);
+  });
+
+  it('유효한 행이 없는 반은 만들지 않고, 너무 긴 이름과 없는 부서는 오류', () => {
+    const plan = planRows([
+      { ...ROW, '반*': '새반', '생년월일*': null },
+      { ...ROW, '이름*': '김철수', '반*': '가'.repeat(51) },
+      { ...ROW, '이름*': '이영희', '부서*': '유치부', '반*': '새반' },
+    ]);
+    expect(plan.map((p) => p.action)).toEqual(['error', 'error', 'error']);
+    expect(plan[1].result.errors).toEqual(['반 이름은 1~50자로 입력해 주세요.']);
+    expect(listNewClasses(plan, DEPARTMENTS)).toEqual([]);
+  });
+
+  it('확정 전에 같은 이름의 활성 반이 생겼으면 그 반을 쓴다', () => {
+    const [{ row }] = checkWith(true, [{ ...ROW, '반*': '새반' }]);
+    const departments = [
+      { ...DEPARTMENTS[0], classes: [...DEPARTMENTS[0].classes, { id: 'c9', name: '새반', isActive: true }] },
+    ];
+    const [recheck] = validateImportRows([candidateFromClient(row)], departments, TODAY, true);
+    expect(recheck.row).toMatchObject({ classId: 'c9', newClass: null });
+  });
+
+  it('갱신: 새 반으로 가면 반 이동, 원래 있던 비활성 반이면 이동이 아니다', () => {
+    const student: ExistingStudent = {
+      id: 's1',
+      name: '홍길동',
+      birthDate: '2015-10-11',
+      gradeOffset: 0,
+      classId: 'c4',
+      departmentId: 'd1',
+      isActive: true,
+      notes: [],
+    };
+    expect(planRows([{ ...ROW, '반*': '새반' }], [student])[0].result.changes).toEqual(['반 생성', '반 이동']);
+    expect(planRows([{ ...ROW, '반*': 'Old반' }], [student])[0].result.changes).toEqual(['반 다시 활성화']);
   });
 });

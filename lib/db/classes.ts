@@ -136,10 +136,16 @@ export async function listClassDepartments(classIds: string[]): Promise<Map<stri
   return new Map((data ?? []).map((c) => [c.id, c.department_id]));
 }
 
-export async function insertClass(name: string, departmentId: string): Promise<void> {
+// 반환: 만든 반의 id
+export async function insertClass(name: string, departmentId: string): Promise<string> {
   const supabase = await createClient();
-  const { error } = await supabase.from('classes').insert({ name, department_id: departmentId });
+  const { data, error } = await supabase
+    .from('classes')
+    .insert({ name, department_id: departmentId })
+    .select('id')
+    .single();
   if (error) throw duplicateClassNameError(error) ?? new Error(`classes 저장 실패: ${error.message}`);
+  return data.id;
 }
 
 export async function updateClassRow(params: { classId: string; name?: string; isActive?: boolean }): Promise<void> {

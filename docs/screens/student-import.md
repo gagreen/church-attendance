@@ -9,20 +9,20 @@
 
 - 대상 화면: 설정(`/settings`) > 학생 탭. 탭 상단에 `엑셀로 일괄 등록` 버튼과 `양식 내려받기` 링크를 둔다.
 - 권한: 학생 탭과 같다 — 대상 부서의 관리자(부서 관리자·교회 관리자). 앱에서 확인하고, `students` 쓰기 RLS("대상 부서의 admin")가 DB에서 한 번 더 막는다.
-- 하지 않는 것: 학생 삭제·비활성화(엑셀에 없는 학생을 지우지 않는다), 반 생성(없는 반은 오류), 교사 일괄 등록, 출석 기록 가져오기.
+- 하지 않는 것: 학생 삭제·비활성화(엑셀에 없는 학생을 지우지 않는다), 부서 생성, 교사 일괄 등록, 출석 기록 가져오기. 없는 반은 기본적으로 오류이고, `없는 반은 새로 만들기`를 켰을 때만 만든다([없는 반 만들기](#없는-반-만들기)).
 
 ## 흐름
 
 ```
 [양식 내려받기] → 관리자가 작성
-   → [파일 선택] → 서버가 읽고 검증 (DB 쓰기 없음)
-   → 미리보기: 행별 결과(신규 / 갱신 / 오류 + 사유), 요약(신규 n · 갱신 n · 오류 n)
-   → [등록] (오류 행 제외, 유효 행만) → 결과 요약 표시 → 학생 목록 새로고침
+   → [파일 선택] · `없는 반은 새로 만들기` 선택(기본 꺼짐) → 서버가 읽고 검증 (DB 쓰기 없음)
+   → 미리보기: 행별 결과(신규 / 갱신 / 오류 + 사유), 요약(신규 n · 갱신 n · 오류 n), 만들거나 다시 활성화할 반 목록
+   → [등록] (오류 행 제외, 유효 행만. 반을 먼저 만들고 학생 저장) → 결과 요약 표시 → 학생 목록 새로고침
 ```
 
 1. **업로드·검증** — Server Action `previewStudentImport(formData)`가 파일을 받아 `exceljs`로 읽고, 행마다 검증·정규화하고 기존 학생과 대조해 미리보기 결과를 돌려준다. 이 단계에서는 DB에 쓰지 않는다.
-2. **확정** — Server Action `commitStudentImport(rows)`가 미리보기에서 받은 정규화 행을 **서버에서 다시 검증**한 뒤 저장한다(클라이언트가 돌려준 값은 신뢰하지 않음). 파일을 다시 올리지 않게 하려고 정규화 행을 넘기되, 검증은 1단계와 같은 함수를 쓴다.
-3. 미리보기와 확정 사이에 다른 관리자가 학생을 바꿨을 수 있으므로, 신규/갱신 판단은 확정 시점에 다시 한다.
+2. **확정** — Server Action `commitStudentImport({ rows, createClasses })`가 미리보기에서 받은 정규화 행을 **서버에서 다시 검증**한 뒤 저장한다(클라이언트가 돌려준 값은 신뢰하지 않음). 파일을 다시 올리지 않게 하려고 정규화 행을 넘기되, 검증은 1단계와 같은 함수를 쓴다.
+3. 미리보기와 확정 사이에 다른 관리자가 학생을 바꿨을 수 있으므로, 신규/갱신 판단과 반을 새로 만들지·다시 활성화할지·이미 있는 반을 쓸지는 확정 시점에 다시 정한다.
 
 ## 양식
 
@@ -31,7 +31,7 @@
 | 열 | 필수 | 저장 위치 | 검증·정규화 |
 | --- | --- | --- | --- |
 | 부서* | O | (반 찾기용) | 활성 부서 이름과 정확히 일치. 업로드한 관리자가 admin인 부서여야 함 |
-| 반* | O | `students.class_id` | 그 부서의 활성 반 이름과 일치(앞뒤 공백 제거, 대소문자 무시 — 반 이름 unique 규칙 `lower(btrim(name))`과 같게) |
+| 반* | O | `students.class_id` | 그 부서의 활성 반 이름과 일치(앞뒤 공백 제거, 대소문자 무시 — 반 이름 unique 규칙 `lower(btrim(name))`과 같게). 없거나 비활성인 반은 토글이 꺼져 있으면 오류, 켜져 있으면 만들거나 다시 활성화 |
 | 이름* | O | `students.name` | `normalizeName`(앞뒤 공백 제거, 1~50자) |
 | 생년월일* | O | `students.birth_date` | 엑셀 날짜 셀 또는 `YYYY-MM-DD` 문자열. 유효한 날짜, 미래 금지 |
 | 학년 조정(빠른/유급) | - | `students.grade_offset` | `기본(0)`/`한 학년 위(+1)`/`한 학년 아래(-1)` … `세 학년 위(+3)`/`세 학년 아래(-3)` → 숫자(범위는 DB check와 같음, 별도 제한 없음). 비면 신규 행은 0, 갱신 행은 기존 값 유지. 그 외 값은 오류 |
@@ -64,8 +64,9 @@
 
 ## 저장
 
+- 토글을 켰으면 필요한 반을 먼저 만들거나 다시 활성화한다(반마다 한 번).
 - 신규 행은 `students` insert 한 번(여러 행을 한 문장으로), 갱신 행은 행마다 update, 이어서 `student_notes` insert 한 번.
-- 오류 행은 저장하지 않고 유효 행만 저장한다. 등록 결과에는 제외된 오류 행의 행 번호·이름·사유를 보고한다. 저장 중 DB 오류가 나면 그때까지 성공한 건수와 실패 사유를 그대로 보여 준다(조용히 무시하지 않음).
+- 오류 행은 저장하지 않고 유효 행만 저장한다. 등록 결과에는 제외된 오류 행의 행 번호·이름·사유를 보고한다. 저장 중 DB 오류가 나면 그때까지 성공한 건수(준비한 반 수 포함)와 실패한 단계를 그대로 보여 준다(조용히 무시하지 않음).
 - `lib/db/students.ts`에 일괄 insert·이름+생년월일 조회 헬퍼를 추가하고, Server Action은 `app/actions/students.ts`에 둔다. 파싱·검증은 DB와 무관한 순수 함수로 `lib/studentImport.ts`에 두고 Vitest로 테스트한다.
 
 ## 데이터 계약
@@ -79,13 +80,14 @@ type ImportRowResult = {
   className: string;
   gradeLabel: string | null;    // 미리보기용 계산값
   action: 'create' | 'update' | 'error';
-  changes: string[];            // action='update'일 때 눈에 띄는 변경('반 이동'·'재활성화')
+  changes: string[];            // 눈에 띄는 변경('반 생성'·'반 다시 활성화', 갱신이면 '반 이동'·'재활성화'도)
   errors: string[];             // action='error'일 때 사유(여러 개 가능)
 };
 type ImportRow = {              // 확정 단계로 넘기는 정규화 행
   rowNumber: number;
   name: string;
-  classId: string;
+  classId: string | null;       // classId와 newClass 중 하나만 값이 있다
+  newClass: { departmentId: string; name: string } | null; // 없거나 비활성인 반(토글을 켰을 때만)
   birthDate: string;            // YYYY-MM-DD
   gradeOffset: number | null;   // null = 빈 칸(신규는 0, 갱신은 기존 값 유지)
   enrolledDate: string | null;
@@ -99,15 +101,22 @@ type ImportRow = {              // 확정 단계로 넘기는 정규화 행
   catechumen: boolean | null;
   baptism: boolean | null;
 };
+type ImportNewClass = {         // 등록하면 만들거나 다시 활성화할 반
+  departmentId: string;
+  departmentName: string;
+  name: string;
+  inactiveClassId: string | null; // 있으면 다시 활성화, null이면 새로 만들기
+  studentCount: number;         // 이 반으로 등록될 유효 행 수
+};
 type PreviewStudentImportResult =
-  | { ok: true; rows: ImportRowResult[]; validRows: ImportRow[] }
+  | { ok: true; rows: ImportRowResult[]; validRows: ImportRow[]; newClasses: ImportNewClass[] }
   | { ok: false; error: string };   // 파일 자체 오류(형식·시트·필수 열 없음·크기 초과)
 type CommitStudentImportResult =
   | { ok: true; created: number; updated: number; skipped: ImportRowResult[] }
   | { ok: false; error: string };
 
-previewStudentImport(formData: FormData): Promise<PreviewStudentImportResult>;
-commitStudentImport(params: { rows: ImportRow[] }): Promise<CommitStudentImportResult>;
+previewStudentImport(formData: FormData): Promise<PreviewStudentImportResult>; // file, createClasses('true'/'false')
+commitStudentImport(params: { rows: ImportRow[]; createClasses: boolean }): Promise<CommitStudentImportResult>;
 ```
 
 ## 파일 제한·보안
@@ -133,6 +142,7 @@ commitStudentImport(params: { rows: ImportRow[] }): Promise<CommitStudentImportR
 
 ── 일괄 등록 (Sheet / 모달) ───────────────────────────
 [파일 선택] 학생명단.xlsx                     [검증하기]
+없는 반은 새로 만들기                            ( ○)
 
 신규 12 · 갱신 3 · 오류 2
 행  이름    부서    반     학년  결과
@@ -142,6 +152,7 @@ commitStudentImport(params: { rows: ImportRow[] }): Promise<CommitStudentImportR
                                     [취소] [유효한 15명 등록]
 ```
 
+- 토글을 켜고 검증하면 요약 아래에 반 목록이 나온다. 예: `초등부 · 소망반 · 새로 만들기 · 1명`. 행 결과는 `신규(반 생성)`처럼 표시한다.
 - 모바일 폭에서는 표 대신 행별 카드로 보여 준다(기존 학생 탭과 같은 반응형 방식).
 - 오류 행이 있어도 등록 버튼은 누를 수 있고, 버튼 문구에 실제 등록될 인원을 적는다.
 - 실패(파일 오류·서버 오류)는 화면에 메시지로 표시한다.
@@ -150,5 +161,27 @@ commitStudentImport(params: { rows: ImportRow[] }): Promise<CommitStudentImportR
 
 - `lib/studentImport.test.ts`: 제목 행으로 열 찾기, 필수 열 누락, 빈 행·예시 행 건너뛰기, 날짜 셀/문자열/잘못된 날짜/미래 날짜, 학년 조정 문자열 → 숫자와 잘못된 값, 이름 길이, 파일 안 중복.
 - 신규/갱신 판단: 일치 0·1·2명, 비활성 학생 재활성화, 생년월일 없는 동명 학생 차단, 같은 메모 중복 방지.
+- 없는 반 만들기: 토글 꺼짐이면 오류(확정 요청의 `newClass`도 거부), 대소문자만 다른 이름 묶기, 비활성 반 구분, 유효 행 없는 반 제외, 확정 전에 생긴 같은 이름의 반 사용, 조작된 `newClass` 거부.
 - 로컬 Supabase: 부서 관리자가 다른 부서 행을 올리면 앱 검증에서 오류, 앱 검증을 우회해도 RLS로 거부. 교사·목사님 계정은 Server Action이 거부.
 - 화면: 개발 서버에서 양식 파일로 업로드 → 미리보기 → 등록, 모바일 폭 확인.
+
+## 없는 반 만들기
+
+업로드 화면에 `없는 반은 새로 만들기` 토글을 둔다. 기본값은 꺼짐이며, 꺼져 있으면 없는 반은 오류다(비활성 반도 없는 반으로 본다).
+
+### 동작
+
+- 토글은 [검증하기] 전에 고른다. 미리보기가 나온 뒤에 바꾸면 미리보기를 지우고 바로 다시 검증한다.
+- 켜면 그 부서에 없는 반이 적힌 행은 오류가 아니라 `반 생성`(비활성 반이면 `반 다시 활성화`)이 붙은 신규/갱신으로 보여 준다.
+- 미리보기 행 목록 위에 만들거나 다시 활성화할 반 목록(부서 · 반 이름 · 구분 · 인원)을 보여 준다. 오타가 새 반이 되는 것을 [등록] 전에 확인하기 위해서다.
+- 반 이름은 반 탭과 같은 규칙(앞뒤 공백 제거, 1~50자)이다. 대소문자만 다른 이름은 한 반으로 만들고, 처음 나온 표기를 쓴다.
+- 유효한 행이 하나도 없는 반은 만들지 않는다.
+- **비활성 반과 이름이 같으면 다시 활성화한다**(반 이름은 비활성 반까지 포함해 부서 안에서 unique라 새로 만들 수 없다). 만들 반 목록에 `다시 활성화`로 구분해 보여 준다. 기존 담당 교사 배정은 그대로 살아난다.
+- 부서는 만들지 않는다. 새 반에는 담당 교사도 배정하지 않는다(부서의 전체보기 설정이 꺼져 있으면 반 탭에서 배정하기 전까지 교사에게 보이지 않는다).
+
+### 저장·권한
+
+- 확정 요청에도 토글 값을 함께 보낸다. 꺼져 있으면 `newClass`가 든 행은 오류로 제외하고 반을 만들거나 활성화하지 않는다.
+- 확정 때 서버가 부서 관리자 여부와 반 이름을 다시 검증하고, 반을 먼저 만든 뒤 학생을 저장한다. 그사이 같은 이름의 반이 생겼으면 그 반을 쓴다. 서버가 반 목록을 읽은 직후 다른 관리자가 같은 이름을 만든 드문 경우에는 중복 오류를 보여 주고, 다시 등록하면 그 반을 쓴다.
+- 학생 저장이 실패하면 만든 반은 남는다. 오류 메시지에 알리고, 다시 올리면 그 반을 쓴다.
+- 권한은 학생 등록과 같다(대상 부서의 관리자, `classes_write` RLS). 마이그레이션은 필요 없다.

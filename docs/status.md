@@ -9,7 +9,7 @@
 - **이메일·비밀번호 로그인 구현 완료**: `/signup` 가입(이름·이메일·비밀번호, 확인 메일 token_hash 링크 → `/auth/confirm`), `/login` 이메일·비밀번호 로그인(미확인 시 확인 메일 재발송), 본인 비밀번호 변경(`/account/password`, 헤더·`/pending` 링크), 관리자 임시 비밀번호 재설정(설정 교사 탭·`부서` 탭 계정 목록, 다음 로그인 때 변경 강제). 마이그레이션 `0013`(`can_reset_password`)이 필요하고, 프로덕션은 Email provider·Confirm email·최소 길이 8·확인 메일 템플릿·Gmail SMTP를 대시보드에서 설정해야 한다 — [docs/auth-setup.md](auth-setup.md).
 - **출석 기록 원본 엑셀 내보내기 구현 완료**: 출석 입력 화면(`/`) 학생 탭의 `엑셀로 내보내기`(`/attendance/export`) — 고른 날짜가 속한 달 × 화면의 반 선택, 마이그레이션 없음. 설계: [docs/screens/attendance-input.md](screens/attendance-input.md).
 - **교사 출석 통계·엑셀·이력 구현 완료**: 통계(`/statistics`) `교사` 탭(월간 출석률·교사 전용 엑셀 `/statistics/export/teachers`)과 읽기 전용 이력 화면(`/teachers/[id]`, id는 소속 id). 현재 부서 활성 소속 전원이 본다. 마이그레이션 `0015`(`teacher_month_stats`, **프로덕션 미적용**)가 필요하다. 설계: [docs/screens/teacher-attendance.md](screens/teacher-attendance.md).
-- **학생 엑셀 일괄 등록 구현 완료**: 설정(`/settings`) 학생 탭의 `양식 내려받기`(`/settings/student-import-template`)·`엑셀로 일괄 등록`(검증 미리보기 → 유효 행만 신규/갱신). 학생 추가 개인정보 8개(학교·연락처·보호자·세례)를 학생 탭에서 등록·수정하고 학생 상세에 보여 준다. 마이그레이션 `0016`(**프로덕션 미적용**)이 필요하다. 설계: [docs/screens/student-import.md](screens/student-import.md).
+- **학생 엑셀 일괄 등록 구현 완료**: 설정(`/settings`) 학생 탭의 `양식 내려받기`(`/settings/student-import-template`)·`엑셀로 일괄 등록`(검증 미리보기 → 유효 행만 신규/갱신, `없는 반은 새로 만들기`를 켜면 없는 반 생성·비활성 반 다시 활성화). 학생 추가 개인정보 8개(학교·연락처·보호자·세례)를 학생 탭에서 등록·수정하고 학생 상세에 보여 준다. 마이그레이션 `0016`(**프로덕션 미적용**)이 필요하다. 설계: [docs/screens/student-import.md](screens/student-import.md).
 - **아직 안 된 것**: `grade` 삭제 `0017`(운영 생년월일 입력 후).
 - `0001`~`0011`은 프로덕션에 모두 적용 완료(`0010` 가입 전 교사 출석, `0011` 대시보드 포함). `0012`·`0013`은 로컬에만 적용했고 `lib/database.types.ts`는 `0013` 기준(로컬)으로 재생성되어 있다. 이후 `0015`(교사 통계)와 `0016`(학생 추가 개인정보)을 로컬에 적용하고 타입을 다시 생성했다.
 

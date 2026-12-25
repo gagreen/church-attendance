@@ -27,17 +27,20 @@ import {
   IMPORT_MAX_BYTES,
   IMPORT_MAX_ROWS,
   candidateFromClient,
+  listNewClasses,
+  newClassKey,
   parseStudentSheet,
   planImport,
   validateImportRows,
   type ImportCandidate,
   type ImportDepartment,
+  type ImportNewClass,
   type ImportRow,
   type ImportRowResult,
   type PlannedRow,
 } from '@/lib/studentImport';
 import { parsePersonalInfo, type StudentPersonalInfo } from '@/lib/studentPersonalInfo';
-import { listAccessibleClasses } from '@/lib/db/classes';
+import { insertClass, listClassesForAdmin, updateClassRow } from '@/lib/db/classes';
 import {
   listAttendanceHistoryForYear,
   listAttendanceYearsForStudent,
@@ -45,7 +48,7 @@ import {
 } from '@/lib/db/attendance';
 
 export type { AttendanceStatus } from '@/lib/db/attendance';
-export type { ImportRow, ImportRowResult } from '@/lib/studentImport';
+export type { ImportNewClass, ImportRow, ImportRowResult } from '@/lib/studentImport';
 
 export type StudentDetailNote = { id: string; note: string; authorName: string; createdAt: string };
 
@@ -270,7 +273,7 @@ export async function updateStudent(params: UpdateStudentParams): Promise<SaveRe
 // ---------------------------------------------------------------------------------------------
 
 export type PreviewStudentImportResult =
-  | { ok: true; rows: ImportRowResult[]; validRows: ImportRow[] }
+  | { ok: true; rows: ImportRowResult[]; validRows: ImportRow[]; newClasses: ImportNewClass[] }
   | { ok: false; error: string }; // 파일 자체 오류(형식·시트·필수 열 없음·크기 초과)
 
 export type CommitStudentImportResult =
@@ -282,13 +285,17 @@ const IMPORT_FORBIDDEN = { ok: false, error: '학생을 등록할 수 있는 부
 // 부서는 행마다 적혀 있으므로 현재 부서 하나가 아니라 호출자가 관리자인 모든 활성 부서를 대상으로 한다.
 async function listImportDepartments(teacher: Teacher): Promise<ImportDepartment[]> {
   const departments = teacher.memberships.filter((m) => m.role === 'admin').map((m) => m.department);
-  const classes = await Promise.all(departments.map((d) => listAccessibleClasses(d.id)));
+  const classes = await Promise.all(departments.map((d) => listClassesForAdmin(d.id)));
   return departments.map((d, i) => ({ id: d.id, name: d.name, ageDisplay: d.ageDisplay, classes: classes[i] }));
 }
 
-async function checkImport(candidates: ImportCandidate[], departments: ImportDepartment[]): Promise<PlannedRow[]> {
+async function checkImport(
+  candidates: ImportCandidate[],
+  departments: ImportDepartment[],
+  createClasses: boolean
+): Promise<PlannedRow[]> {
   const today = todayInKST();
-  const checked = validateImportRows(candidates, departments, today);
+  const checked = validateImportRows(candidates, departments, today, createClasses);
   const existing = await listImportMatches(
     departments.map((d) => d.id),
     checked.flatMap((c) => (c.row ? [c.row.birthDate] : []))
@@ -321,19 +328,25 @@ export async function previewStudentImport(formData: FormData): Promise<PreviewS
     const parsed = parseStudentSheet(workbook, departments);
     if (!parsed.ok) return parsed;
 
-    const plan = await checkImport(parsed.candidates, departments);
+    const plan = await checkImport(parsed.candidates, departments, formData.get('createClasses') === 'true');
     return {
       ok: true,
       rows: plan.map((p) => p.result),
       validRows: plan.flatMap((p) => (p.action === 'error' ? [] : [p.row])),
+      newClasses: listNewClasses(plan, departments),
     };
   } catch (e) {
     return toFailure('학생 명단 검증 실패', e, '명단을 확인하지 못했습니다. 다시 시도해 주세요.');
   }
 }
 
-// 미리보기의 정규화 행을 다시 검증하고 신규/갱신을 다시 판단해 저장한다.
-export async function commitStudentImport(params: { rows: ImportRow[] }): Promise<CommitStudentImportResult> {
+export type CommitStudentImportParams = {
+  rows: ImportRow[];
+  createClasses: boolean; // 꺼져 있으면 없는 반이 적힌 행은 저장하지 않고 제외한다
+};
+
+// 미리보기의 정규화 행을 다시 검증하고 신규/갱신을 다시 판단해, 없는 반을 먼저 준비한 뒤 학생을 저장한다.
+export async function commitStudentImport(params: CommitStudentImportParams): Promise<CommitStudentImportResult> {
   const teacher = await requireTeacher();
   if (!teacher.memberships.some((m) => m.role === 'admin')) return IMPORT_FORBIDDEN;
   const rows: unknown = params?.rows;
@@ -341,21 +354,31 @@ export async function commitStudentImport(params: { rows: ImportRow[] }): Promis
     return { ok: false, error: '잘못된 요청입니다.' };
   }
 
+  const newClassIds = new Map<string, string>();
   let created = 0;
   let updated = 0;
   let step = '명단 확인';
   try {
-    const plan = await checkImport(rows.map(candidateFromClient), await listImportDepartments(teacher));
+    const departments = await listImportDepartments(teacher);
+    const plan = await checkImport(rows.map(candidateFromClient), departments, params.createClasses === true);
     const creates = plan.filter((p) => p.action === 'create');
     const updates = plan.filter((p) => p.action === 'update');
     const notes: { studentId: string; note: string }[] = [];
+
+    for (const newClass of listNewClasses(plan, departments)) {
+      const { departmentId, name, inactiveClassId } = newClass;
+      step = `반 "${name}" ${inactiveClassId ? '다시 활성화' : '생성'}`;
+      if (inactiveClassId) await updateClassRow({ classId: inactiveClassId, isActive: true });
+      newClassIds.set(newClassKey(newClass), inactiveClassId ?? (await insertClass(name, departmentId)));
+    }
+    const classIdOf = (row: ImportRow) => (row.newClass ? newClassIds.get(newClassKey(row.newClass))! : row.classId);
 
     if (creates.length > 0) {
       step = '신규 학생 등록';
       const ids = await insertStudents(
         creates.map(({ row }) => ({
           name: row.name,
-          classId: row.classId,
+          classId: classIdOf(row),
           birthDate: row.birthDate,
           gradeOffset: row.gradeOffset ?? 0,
           enrolledDate: row.enrolledDate ?? todayInKST(),
@@ -370,7 +393,7 @@ export async function commitStudentImport(params: { rows: ImportRow[] }): Promis
       step = `${row.rowNumber}행 ${row.name} 갱신`;
       await updateStudentRow({
         studentId,
-        classId: row.classId,
+        classId: classIdOf(row),
         gradeOffset: row.gradeOffset ?? undefined,
         isActive: true,
         enrolledDate: row.enrolledDate ?? undefined,
@@ -389,11 +412,12 @@ export async function commitStudentImport(params: { rows: ImportRow[] }): Promis
     revalidatePath('/settings');
     return { ok: true, created, updated, skipped: plan.flatMap((p) => (p.action === 'error' ? [p.result] : [])) };
   } catch (e) {
-    if (created + updated > 0) revalidatePath('/settings');
-    return toFailure(
-      `학생 일괄 등록 실패(${step})`,
-      e,
-      `${step} 중 오류가 발생했습니다. 신규 ${created}명 · 갱신 ${updated}명은 저장됐습니다. 다시 등록하면 이어서 저장됩니다.`
-    );
+    if (newClassIds.size + created + updated > 0) revalidatePath('/settings');
+    const { error } = toFailure(`학생 일괄 등록 실패(${step})`, e, `${step} 중 오류가 발생했습니다.`);
+    const savedClasses = newClassIds.size > 0 ? `만들거나 다시 활성화한 반 ${newClassIds.size}개와 ` : '';
+    return {
+      ok: false,
+      error: `${error} ${savedClasses}신규 ${created}명 · 갱신 ${updated}명은 저장됐습니다. 다시 등록하면 이어서 저장됩니다.`,
+    };
   }
 }

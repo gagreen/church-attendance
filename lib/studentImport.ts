@@ -42,11 +42,14 @@ const FLAGS = new Map<string, boolean | null>([
   ['X', false],
 ]);
 
+// 아직 쓸 수 없는 반(없거나 비활성). 새로 만들지 다시 활성화할지는 저장 직전에 판단한다.
+export type NewClassRef = { departmentId: string; name: string };
+type ImportRowClass = { classId: string; newClass: null } | { classId: null; newClass: NewClassRef };
+
 // 확정 단계로 넘기는 정규화 행
-export type ImportRow = StudentPersonalInfo & {
+export type ImportRow = StudentPersonalInfo & ImportRowClass & {
   rowNumber: number;
   name: string;
-  classId: string;
   birthDate: string; // YYYY-MM-DD
   gradeOffset: number | null; // null = 빈 칸(신규는 0, 갱신은 기존 값 유지)
   enrolledDate: string | null;
@@ -60,16 +63,23 @@ export type ImportRowResult = {
   className: string;
   gradeLabel: string | null;
   action: 'create' | 'update' | 'error';
-  changes: string[]; // action='update'일 때 눈에 띄는 변경(반 이동·재활성화)
+  changes: string[]; // 눈에 띄는 변경(반 생성·반 다시 활성화, 갱신이면 반 이동·재활성화도)
   errors: string[];
 };
 
-// 업로드한 사람이 관리자인 부서와 그 활성 반
+// 등록할 때 만들거나 다시 활성화할 반
+export type ImportNewClass = NewClassRef & {
+  departmentName: string;
+  inactiveClassId: string | null; // 있으면 그 반을 다시 활성화하고, null이면 새로 만든다
+  studentCount: number;
+};
+
+// 업로드한 사람이 관리자인 부서와 그 반(비활성 포함)
 export type ImportDepartment = {
   id: string;
   name: string;
   ageDisplay: AgeDisplay;
-  classes: { id: string; name: string }[];
+  classes: { id: string; name: string; isActive: boolean }[];
 };
 
 export type ExistingStudent = {
@@ -125,18 +135,58 @@ function classKey(name: string): string {
   return name.trim().toLowerCase();
 }
 
+function findByName(department: ImportDepartment, className: string) {
+  return department.classes.find((c) => classKey(c.name) === classKey(className));
+}
+
+export function newClassKey({ departmentId, name }: NewClassRef): string {
+  return JSON.stringify([departmentId, classKey(name)]);
+}
+
 function findClass(
   departments: ImportDepartment[],
   departmentName: string,
   className: string
-): { classId: string } | { error: string } {
+): ImportRowClass | { error: string } {
   if (departmentName === '') return { error: '부서가 비어 있습니다.' };
   const department = departments.find((d) => d.name === departmentName);
   if (!department) return { error: `없거나 관리 권한이 없는 부서 "${departmentName}"` };
 
   if (className === '') return { error: '반이 비어 있습니다.' };
-  const klass = department.classes.find((c) => classKey(c.name) === classKey(className));
-  return klass ? { classId: klass.id } : { error: `없는 반 "${className}"` };
+  const klass = findByName(department, className);
+  return klass?.isActive
+    ? { classId: klass.id, newClass: null }
+    : { classId: null, newClass: { departmentId: department.id, name: className } };
+}
+
+// 행의 반을 정한다. 클라이언트가 보낸 값일 수 있으므로 부서·이름을 다시 확인한다.
+// newClass라도 그사이 같은 이름의 활성 반이 생겼으면 그 반을 쓴다.
+function resolveClass(
+  values: Record<string, unknown>,
+  departments: ImportDepartment[],
+  createClasses: boolean
+): { department: ImportDepartment; className: string; ref: ImportRowClass } | { error: string } {
+  const notFound = { error: '없거나 관리 권한이 없는 반입니다.' };
+
+  if (!values.newClass) {
+    for (const department of departments) {
+      const klass = department.classes.find((c) => c.isActive && c.id === values.classId);
+      if (klass) return { department, className: klass.name, ref: { classId: klass.id, newClass: null } };
+    }
+    return notFound;
+  }
+
+  const { departmentId, name } = values.newClass as Record<string, unknown>;
+  const department = departments.find((d) => d.id === departmentId);
+  if (!department || typeof name !== 'string') return notFound;
+  const existing = findByName(department, name);
+  if (existing?.isActive) {
+    return { department, className: existing.name, ref: { classId: existing.id, newClass: null } };
+  }
+  if (!createClasses) return { error: `없는 반 "${name}"` };
+  const className = existing?.name ?? normalizeName(name);
+  if (!className) return { error: '반 이름은 1~50자로 입력해 주세요.' };
+  return { department, className, ref: { classId: null, newClass: { departmentId: department.id, name: className } } };
 }
 
 // 명단 시트를 읽는다. 열은 제목 행 텍스트로 찾고, 빈 행과 예시 행은 건너뛴다.
@@ -175,7 +225,7 @@ export function parseStudentSheet(
       className: text('반*'),
       values: {
         name: text('이름*'),
-        classId: 'classId' in klass ? klass.classId : null,
+        ...('error' in klass ? { classId: null, newClass: null } : klass),
         birthDate: text('생년월일*'),
         gradeOffset: gradeOffset ?? null,
         enrolledDate: text('등록일') || null,
@@ -211,23 +261,30 @@ export function candidateFromClient(value: unknown): ImportCandidate {
   };
 }
 
-// 미리보기와 확정이 같이 쓰는 검증. 파일 안 중복은 오류가 있는 행까지 포함해 판단한다.
+// 미리보기와 확정이 같이 쓰는 검증. createClasses가 꺼져 있으면 없는 반(비활성 포함)은 오류다. 파일 안 중복은 오류가 있는 행까지 포함해 판단한다.
 export function validateImportRows(
   candidates: ImportCandidate[],
   departments: ImportDepartment[],
-  today: string
+  today: string,
+  createClasses: boolean
 ): CheckedRow[] {
-  const classes = new Map(
-    departments.flatMap((department) => department.classes.map((c) => [c.id, { name: c.name, department }] as const))
-  );
+  const newClasses = new Map<string, NewClassRef>(); // 대소문자만 다른 이름은 처음 나온 표기로 통일
   const seen = new Map<string, number>();
 
   const checked = candidates.map((candidate) => {
     const { values, fieldErrors } = candidate;
     const errors: string[] = [];
 
-    const klass = typeof values.classId === 'string' ? classes.get(values.classId) : undefined;
-    if (!klass) errors.push(fieldErrors.classId ?? '없거나 관리 권한이 없는 반입니다.');
+    const resolved = resolveClass(values, departments, createClasses);
+    const klass = 'error' in resolved ? null : resolved;
+    if ('error' in resolved) errors.push(fieldErrors.classId ?? resolved.error);
+    let classRef = klass?.ref;
+    if (classRef?.newClass) {
+      const classNameKey = newClassKey(classRef.newClass);
+      const first = newClasses.get(classNameKey) ?? classRef.newClass;
+      newClasses.set(classNameKey, first);
+      classRef = { classId: null, newClass: first };
+    }
     const name = normalizeName(values.name);
     if (!name) errors.push('이름은 1~50자로 입력해 주세요.');
     const parsedBirthDate = parseBirthDate(values.birthDate, today);
@@ -252,9 +309,9 @@ export function validateImportRows(
       errors.length === 0
         ? {
             ...personalInfo!,
+            ...classRef!,
             rowNumber: candidate.rowNumber,
             name: name!,
-            classId: values.classId as string,
             birthDate: birthDate!,
             gradeOffset: gradeOffset as number | null,
             enrolledDate: enrolledDate as string | null,
@@ -266,7 +323,7 @@ export function validateImportRows(
       rowNumber: candidate.rowNumber,
       name: name ?? (typeof values.name === 'string' ? values.name : ''),
       departmentName: klass?.department.name ?? candidate.departmentName,
-      className: klass?.name ?? candidate.className,
+      className: classRef?.newClass?.name ?? klass?.className ?? candidate.className,
       department: klass?.department ?? null,
       row,
       errors,
@@ -298,6 +355,8 @@ export function planImport(checked: CheckedRow[], existing: ExistingStudent[], t
       return fail(['이름이 같고 생년월일이 없는 학생이 있습니다. 기존 학생의 생년월일을 먼저 입력해 주세요.']);
     }
 
+    const inactiveClass = row.newClass && findByName(department, row.newClass.name);
+    const classChanges = row.newClass ? [inactiveClass ? '반 다시 활성화' : '반 생성'] : [];
     const target = matches[0];
     const gradeOffset = row.gradeOffset ?? target?.gradeOffset ?? 0;
     const gradeLabel = studentAge(
@@ -306,10 +365,16 @@ export function planImport(checked: CheckedRow[], existing: ExistingStudent[], t
       today
     ).label;
     if (!target) {
-      return { action: 'create', row, note: row.note, result: { ...base, gradeLabel, action: 'create' } };
+      return {
+        action: 'create',
+        row,
+        note: row.note,
+        result: { ...base, gradeLabel, changes: classChanges, action: 'create' },
+      };
     }
     const changes = [
-      ...(target.classId !== row.classId ? ['반 이동'] : []),
+      ...classChanges,
+      ...(target.classId !== (row.classId ?? inactiveClass?.id) ? ['반 이동'] : []),
       ...(target.isActive ? [] : ['재활성화']),
     ];
     return {
@@ -320,4 +385,28 @@ export function planImport(checked: CheckedRow[], existing: ExistingStudent[], t
       result: { ...base, gradeLabel, changes, action: 'update' },
     };
   });
+}
+
+// 등록할 행이 쓰는 새 반 목록. 오류 행만 있는 반은 들어가지 않는다.
+export function listNewClasses(plan: PlannedRow[], departments: ImportDepartment[]): ImportNewClass[] {
+  const classes = new Map<string, ImportNewClass>();
+  for (const planned of plan) {
+    if (planned.action === 'error' || !planned.row.newClass) continue;
+    const { newClass } = planned.row;
+    const key = newClassKey(newClass);
+    const found = classes.get(key);
+    if (found) {
+      found.studentCount += 1;
+      continue;
+    }
+
+    const department = departments.find((d) => d.id === newClass.departmentId)!;
+    classes.set(key, {
+      ...newClass,
+      departmentName: department.name,
+      inactiveClassId: findByName(department, newClass.name)?.id ?? null,
+      studentCount: 1,
+    });
+  }
+  return [...classes.values()];
 }
