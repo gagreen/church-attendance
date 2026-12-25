@@ -1,0 +1,4 @@
+# gitignore 대상이라 새 worktree에 없는 파일을 메인 체크아웃에서 복사한다.
+# .env.production은 프로덕션 서비스 키가 worktree마다 퍼지지 않도록 넣지 않는다.
+.env.development
+.claude/launch.json

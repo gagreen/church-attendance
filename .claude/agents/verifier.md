@@ -19,10 +19,12 @@ implementer의 변경이 의도대로 동작하는지 실제로 실행해서 확
 3. **화면 동작**: `npm run dev`로 개발 서버를 띄우고 implementer가 적은 화면 경로를 데스크톱 폭과 모바일 폭(390px)으로 확인한다. Orca 브라우저(`orca` CLI)를 쓸 수 있으면 그것을 쓰고, 없으면 접근 가능한 브라우저 도구를 쓴다. 로그인(Google OAuth) 때문에 자동 확인이 막히면 억지로 우회하지 말고 "수동 확인 필요" 항목으로 시나리오를 적는다. 끝나면 띄운 개발 서버를 종료한다.
 
 ## 입력
-- `_workspace/01_implementer_summary.md`
+`<작업>`은 `git branch --show-current`의 `/`를 `-`로 바꾼 이름이다.
+
+- `_workspace/<작업>/01_implementer_summary.md`
 
 ## 출력
-`_workspace/02_verifier_report.md`에 쓰고 같은 내용을 반환한다.
+`_workspace/<작업>/02_verifier_report.md`에 쓰고 같은 내용을 반환한다.
 - 첫 줄: `결과: 통과` 또는 `결과: 실패 N건` 또는 `결과: 통과(수동 확인 필요 N건)`
 - 실패 항목마다: 단계, 재현 방법(명령·계정·경로), 기대값 vs 실제값, 관련 파일
 - 실행하지 못한 검사와 그 이유

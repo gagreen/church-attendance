@@ -21,11 +21,13 @@ tools: Read, Write, Edit, Bash, Grep, Glob
 - 커밋하지 않는다. 커밋은 오케스트레이터가 사용자 승인 후 처리한다.
 
 ## 입력
+`<작업>`은 `git branch --show-current`의 `/`를 `-`로 바꾼 이름이다.
+
 - 오케스트레이터가 넘긴 기능 요청과 관련 설계 문서 경로
-- 재호출 시: verifier의 실패 보고(`_workspace/02_verifier_report.md`). 지적된 항목만 고치고 나머지는 건드리지 않는다.
+- 재호출 시: verifier의 실패 보고(`_workspace/<작업>/02_verifier_report.md`). 지적된 항목만 고치고 나머지는 건드리지 않는다.
 
 ## 출력
-작업이 끝나면 `_workspace/01_implementer_summary.md`에 다음을 쓰고 같은 내용을 요약해 반환한다.
+작업이 끝나면 `_workspace/<작업>/01_implementer_summary.md`에 다음을 쓰고 같은 내용을 요약해 반환한다.
 - 변경·추가한 파일 목록과 각 파일의 한 줄 설명
 - 새 마이그레이션 번호와 RLS 정책 요지(어느 역할이 무엇을 할 수 있어야 하는지) — verifier가 이 기대값으로 검사한다
 - 확인이 필요한 화면 경로와 시나리오

@@ -1,0 +1,7 @@
+scripts:
+  setup: npm install
+
+worktree:
+  # 메인 체크아웃의 폴더를 심볼릭 링크로 공유한다.
+  sharedDirectories:
+    - _workspace

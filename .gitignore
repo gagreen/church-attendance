@@ -47,4 +47,12 @@ supabase/snippets
 next-env.d.ts
 
 # feature-dev 하네스 중간 산출물
-_workspace*/
+# 끝에 /를 붙이면 심볼릭 링크가 무시되지 않는다
+_workspace*
+
+# git worktree 위치
+.claude/workspaces/
+
+# 개인 로컬 설정
+.claude/launch.json
+.claude/settings.local.json
