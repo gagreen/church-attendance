@@ -17,6 +17,7 @@ import { WeeklyReviewPanel } from './WeeklyReviewPanel';
 type LoadState = 'loading' | 'ready' | 'error';
 
 const FLUSH_BEACON_URL = '/api/attendance/flush';
+const EXPORT_SWITCHED_MESSAGE = '반이나 날짜가 바뀌어 내보내기를 중단했습니다.';
 
 // 학생 탭. 탭·반·날짜 선택은 부모(AttendanceScreen)가 갖고, 컨텍스트 바는 `header`로 받아 요약 바와 함께
 // 하나의 sticky 영역으로 그린다.
@@ -42,6 +43,7 @@ export function StudentAttendancePanel({
   const [commentOpenIds, setCommentOpenIds] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const requestId = useRef(0);
 
   const { dirtyIds, markDirty, getPendingEntries, clearPending } = usePendingAttendance<AttendanceBatchEntry>();
@@ -88,23 +90,30 @@ export function StudentAttendancePanel({
 
   // 지금까지 쌓인 변경분을 서버로 보낸다. 실패해도 로컬 입력(rows)은 그대로 두고 버퍼에 남겨서 다음
   // 플러시 시점에 다시 시도한다 — 반/날짜를 바꾸거나 화면을 벗어나는 순간 되돌리면 교사가 방금 누른
-  // 내용이 사라져 보이므로, 실패 신호만 토스트로 준다.
+  // 내용이 사라져 보이므로, 실패 신호만 토스트로 준다. 남은 변경분 없이 저장됐으면 true.
   const flushPending = useCallback(
-    async (targetDate: string) => {
+    async (targetDate: string): Promise<boolean> => {
       const entries = getPendingEntries();
-      if (entries.length === 0) return;
+      if (entries.length === 0) return true;
       try {
         const result = await saveAttendanceBatch({ date: targetDate, entries });
         if (result.ok) {
-          clearPending();
+          clearPending(entries);
           markSkipped(targetDate, result.skippedStudentIds);
-        } else showToast(result.error);
+          return true;
+        }
+        showToast(result.error);
       } catch {
         showToast('저장에 실패했습니다. 다시 시도해 주세요.');
       }
+      return false;
     },
     [getPendingEntries, clearPending, markSkipped]
   );
+
+  // 반/날짜를 바꾸며 보낸 마지막 저장. 끝나기 전에는 이전 날짜의 입력이 버퍼에 남아 있어, 내보내기가 그것을
+  // 새 날짜로 저장하지 않도록 기다린다. 전환마다 새 객체라, 기다리는 사이 반/날짜가 바뀌었는지도 이 참조로 안다.
+  const lastSwitchFlush = useRef<{ date: string; entries: AttendanceBatchEntry[]; done: Promise<boolean> } | null>(null);
 
   // 반/날짜 변경 시 재조회 시작을 알리는 로딩 상태 전환(load 내부 setLoadState) — 실제 데이터는 비동기
   // 콜백에서 반영된다. cleanup은 "지금까지의" classId/date로 닫히는 클로저라, 다음 반/날짜로 넘어가기
@@ -113,9 +122,9 @@ export function StudentAttendancePanel({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load(classId, date);
     return () => {
-      flushPending(date);
+      lastSwitchFlush.current = { date, entries: getPendingEntries(), done: flushPending(date) };
     };
-  }, [classId, date, load, flushPending]);
+  }, [classId, date, load, flushPending, getPendingEntries]);
 
   // 탭 숨김·페이지 닫기 시 sendBeacon으로 흘려보낸다(Server Action은 이 시점에 응답을 기다릴 수 없음).
   useEffect(() => {
@@ -185,6 +194,44 @@ export function StudentAttendancePanel({
         showToast('출석 종료 처리에 실패했습니다. 다시 시도해 주세요.');
       })
       .finally(() => setClosing(false));
+  }
+
+  // 고른 날짜가 속한 달의 저장된 기록을 받는다. 화면의 미저장 입력이 빠진 파일이 나가지 않도록 먼저 저장한다.
+  async function handleExport() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const previous = lastSwitchFlush.current;
+      const switched = () => lastSwitchFlush.current !== previous;
+      await previous?.done;
+      if (switched()) return showToast(EXPORT_SWITCHED_MESSAGE);
+      if (previous && previous.date !== date && getPendingEntries().some((e) => previous.entries.includes(e))) {
+        return showToast('이전 날짜의 입력이 저장되지 않아 내보내지 않았습니다.');
+      }
+
+      if (!(await flushPending(date))) return; // 실패 안내는 flushPending이 띄운다
+      if (switched()) return showToast(EXPORT_SWITCHED_MESSAGE);
+
+      const res = await fetch(`/attendance/export?classId=${encodeURIComponent(classId)}&date=${date}`);
+      // 세션이 만료되면 로그인 화면(200)으로 리다이렉트되므로 함께 거른다.
+      if (!res.ok || res.redirected) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      if (switched()) return showToast(EXPORT_SWITCHED_MESSAGE);
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `출석기록_${date.slice(0, 7)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error('출석 기록 엑셀 내보내기 실패:', e);
+      showToast('엑셀 내보내기에 실패했습니다. 다시 시도해 주세요.');
+    } finally {
+      setExporting(false);
+    }
   }
 
   function toggleComment(studentId: string) {
@@ -277,6 +324,17 @@ export function StudentAttendancePanel({
             ))}
           </ul>
         )}
+
+        <div className="mt-6 flex justify-center">
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={exporting || closing || loadState !== 'ready'}
+            className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            {exporting ? '만드는 중…' : '엑셀로 내보내기'}
+          </button>
+        </div>
 
         {/* '전체' 보기에서는 어느 반의 총평인지 모호해지므로 숨긴다(docs/screens/weekly-review.md). */}
         {classId !== 'all' && (

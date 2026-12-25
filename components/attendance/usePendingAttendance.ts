@@ -16,9 +16,12 @@ export function usePendingAttendance<T>() {
 
   const getPendingEntries = useCallback((): T[] => [...pendingRef.current.values()], []);
 
-  const clearPending = useCallback(() => {
-    pendingRef.current.clear();
-    setDirtyIds(new Set());
+  // sent를 주면 그 엔트리만 비운다. 저장 응답을 기다리는 동안 새로 입력된 값은 버퍼에 남는다.
+  const clearPending = useCallback((sent?: T[]) => {
+    for (const [id, entry] of pendingRef.current) {
+      if (!sent || sent.includes(entry)) pendingRef.current.delete(id);
+    }
+    setDirtyIds(new Set(pendingRef.current.keys()));
   }, []);
 
   return { dirtyIds, markDirty, getPendingEntries, clearPending };

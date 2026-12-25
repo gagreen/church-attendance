@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import type { ClassStatisticsResult } from '@/lib/db/statistics';
-import { buildStatisticsWorkbook } from './xlsx';
+import { buildAttendanceWorkbook, buildStatisticsWorkbook } from './xlsx';
 
 const counts = { 출석: 3, 지각: 1, 결석: 0, 공예배: 0 };
 
@@ -38,5 +38,27 @@ describe('buildStatisticsWorkbook', () => {
   it('시트 이름에 쓸 수 없는 문자는 치환한다', async () => {
     const wb = await read(await buildStatisticsWorkbook(result, { month: '2026-09', selectedClassName: 'A/B:C', ageHeader: '학년' }));
     expect(wb.worksheets[1].name).toBe('학생별 A B C');
+  });
+});
+
+describe('buildAttendanceWorkbook', () => {
+  it('기록을 한 행씩 옮기고 수정 시각은 KST로, 볼 수 없는 학생은 알 수 없음으로 적는다', async () => {
+    const base = { date: '2026-09-20', className: '1', status: '지각', lastModifiedAt: '2026-09-20T15:05:00+00:00' };
+    const wb = await read(
+      await buildAttendanceWorkbook([
+        { ...base, studentName: '김민수', comment: '=병원' },
+        { ...base, studentName: null, comment: null },
+      ])
+    );
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['출석 기록']);
+    const ws = wb.worksheets[0];
+    expect(ws.getRow(1).values).toEqual([undefined, '날짜', '반', '학생', '상태', '코멘트', '최종수정시각']);
+    expect(ws.getRow(2).values).toEqual([undefined, '2026-09-20', '1', '김민수', '지각', '=병원', '2026-09-21 00:05']);
+    expect(ws.getRow(3).getCell(3).value).toBe('알 수 없음');
+  });
+
+  it('기록이 없으면 헤더만 있다', async () => {
+    const wb = await read(await buildAttendanceWorkbook([]));
+    expect(wb.worksheets[0].rowCount).toBe(1);
   });
 });
