@@ -11,7 +11,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 # 프로젝트 지침
 
 이 파일은 이 저장소에서 작업하는 코딩 에이전트에게 프로젝트 맥락을 제공한다.
-데이터 모델 상세: [docs/data-model-guide.md](docs/data-model-guide.md).
+
+## 작업 전에 읽을 문서
+
+| 작업 | 문서 |
+| --- | --- |
+| 스키마·마이그레이션·RLS | [docs/data-model-guide.md](docs/data-model-guide.md), [docs/permissions.md](docs/permissions.md) |
+| 로그인·권한 판단 | [docs/permissions.md](docs/permissions.md), [docs/auth-setup.md](docs/auth-setup.md) |
+| 화면 추가·수정 | [docs/status.md](docs/status.md), 해당 `docs/screens/*.md` |
+| 환경 설정·테스트·검증 | [docs/development.md](docs/development.md) |
 
 ## 프로젝트 개요
 
@@ -25,7 +33,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **프로덕션 적용 상태**: `0001`~`0011`은 적용 완료. `0012`·`0013`·`0015`는 **프로덕션 미적용**(로컬에만 적용).
 - **아직 안 된 것**: 주별 모아보기 엑셀 내보내기, `grade` 삭제 `0014`(운영 생년월일 입력 후).
 
-이 문서와 `docs/data-model-guide.md`, `docs/screens/*.md`가 앞으로 작성될 모든 코드가 따라야 할 확정 사양이다.
+이 문서와 `docs/data-model-guide.md`, `docs/permissions.md`, `docs/development.md`, `docs/screens/*.md`가 앞으로 작성될 모든 코드가 따라야 할 확정 사양이다.
 
 이 제약(운영비 0원, 비상업적 무료 티어 내 운영)을 어기는 방향(유료 플랜 필수, 별도 유료 서버 등)으로 자의적으로 확장하지 말 것.
 
@@ -47,17 +55,6 @@ Supabase Postgres (관리형 DB)
 - Supabase 무료 프로젝트는 약 1주일 이상 요청이 없으면 일시정지(pause)되고 다음 요청 시 자동으로 깨어난다(첫 응답만 수 초 지연). 매일 쓰이는 앱 특성상 실사용에서 체감될 가능성은 낮지만, 오래 방치되는 방학 기간 등에는 첫 접속이 느릴 수 있다는 점을 인지하고 있을 것.
 - Supabase 무료 티어(500MB DB, 월 5만 MAU 등)는 이 프로젝트 규모(반 6·학생 20·교사 6~8)에 압도적으로 여유롭다. 쿼터를 크게 소모하는 설계를 걱정할 규모가 아니다.
 
-## 개발 환경 설정
-
-- 로컬 개발은 Node.js + Next.js 개발 서버(Next.js 16, React 19, Tailwind 4)를 쓴다. Next.js 16은 기존 지식과 다른 점이 있으므로(예: `middleware.ts` 대신 `proxy.ts`) 코드를 쓰기 전 `AGENTS.md`의 안내대로 `node_modules/next/dist/docs/`를 확인한다.
-- 이미 셋업된 저장소를 처음 받았을 때: `npm install` → `.env.example`을 `.env.development`(로컬 Supabase, `supabase status` 값)과 `.env.production`(프로덕션 Supabase 대시보드 Project Settings → API 값)로 각각 복사해 채움 — Next.js가 `npm run dev`에서는 development, `npm run build`/`npm start`에서는 production 파일을 자동으로 로드한다 → `supabase login` → `supabase link --project-ref <project-ref>` → `npm run dev`. 값이 비어 있으면 `proxy.ts`가 모든 요청에서 에러를 낸다(의도된 동작).
-- 로그인 동작 확인에는 Google Cloud OAuth 클라이언트 발급과 Supabase의 Google 프로바이더·Redirect URL 등록이 필요하다 — [docs/auth-setup.md](docs/auth-setup.md)를 따른다. 스키마 초기 세팅 순서는 `docs/data-model-guide.md`의 "Supabase 초기 세팅 체크리스트"를 따른다.
-- 배포는 완료됨: Vercel 프로젝트에 GitHub 저장소를 연결하고 환경변수(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`)를 Production에 등록했다. 프로덕션 도메인은 Supabase Redirect URLs에 등록되어 있고, 프로덕션 최초 관리자 계정도 등록되어 있다.
-- 로컬 DB는 Supabase CLI의 로컬 환경(`supabase start`, Docker 필요)을 쓴다. `supabase db reset`을 하면 마이그레이션 적용 후 `supabase/seed.sql`이 자동 실행된다 — 부서 2개(청소년부: 반 6개·학생 20명, 초등부: 반 2개·학생 5명)와 테스트 계정 8개(교회 관리자 1·청소년부 교사 3(1명은 초등부 겸임)·목사님 1·초등부 관리자 1·배정 대기 1·사전 등록 후 첫 로그인 전 1), 계정 없는 사전 등록 교사 1명의 **로컬 전용 더미 데이터**이며 프로덕션에는 절대 실행하지 않는다.
-- 로컬 테스트 계정 로그인: 시드 계정 8개는 공통 비밀번호 `password123`로 이메일 로그인이 된다(`/login`의 이메일·비밀번호 폼으로도 된다). 이메일 가입의 확인 메일은 Mailpit(`http://127.0.0.1:54324`)에서 열고, 로컬 Site URL이 `http://localhost:3000`이라 앱도 `localhost`로 연다. `npm run dev`(개발 모드)에서만 `/login`에 "테스트 계정으로 로그인" 역할 버튼(관리자·김교사·이교사·박교사·최목사·정부장·신규·한교사)이 보이고, 누르면 Google OAuth 없이 바로 로그인된다(이후 계정·부서 소속 확인은 동일). 계정 목록은 `lib/seedAccounts.ts`, 비밀번호는 `lib/auth.ts`(서버 전용)에 있다. 프로덕션 빌드에서는 버튼이 렌더되지 않고 Server Action(`signInAsSeedUser`)도 거부한다.
-- Supabase의 `project-ref`, API 키 등 프로젝트별 민감정보는 `.env.development`/`.env.production`에만 두고(`.env.local`은 모든 모드에 로드되므로 쓰지 않는다) `.gitignore`에 포함해 커밋하지 않는다. 대신 `.env.example`을 키 이름만 채운 템플릿으로 커밋해 둔다. `supabase/.temp`(link 캐시)도 커밋하지 않는다.
-- 로컬 저장소에는 앱 코드(`app/`, `lib/`, `components/`)와 `supabase/migrations/*.sql`(스키마 버전 관리), `docs/`만 존재한다. 실제 DB 데이터와 Auth 사용자 목록은 Supabase 클라우드 프로젝트에 있다.
-
 ## 자주 쓰는 명령어
 
 ```bash
@@ -76,62 +73,25 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 
 배포 연결 후에는 `main` 브랜치 push 시 Vercel이 자동 배포하므로 수동 `vercel deploy`는 예외적으로만 쓴다.
 
-## 테스트 방법
+- 프로덕션 Supabase에 직접 테스트하거나 `supabase/seed.sql`을 실행하지 않는다.
+- `.env*`(`.env.example` 제외)와 `supabase/.temp`는 커밋하지 않는다.
 
-- 순수 로직(날짜 계산, 입력 검증, 엑셀 생성, 파라미터 파싱 등)은 `lib/`에 일반 함수로 분리하고 같은 위치에 `*.test.ts`로 Vitest 유닛 테스트를 둔다(현재 `lib/date`, `lib/departmentSelection`, `lib/passwordRules`, `lib/redirect`, `lib/masterValidation`, `lib/studentAge`, `lib/statisticsParams`, `lib/weeklyReviewParams`, `lib/weeklyOverview`, `lib/xlsx`, `lib/db/students`, `lib/db/departments`, `lib/db/teacherAttendance`, `lib/db/attendanceExport`, `lib/seedAccounts` 테스트가 있다). 화면·Server Action에는 자동화 테스트가 없다.
-- DB를 다루는 로직은 `supabase start`로 띄운 로컬 Postgres(`supabase db reset`으로 시드 적용)에 대해 실행하며 검증한다. 프로덕션 Supabase 프로젝트에 직접 테스트하지 않는다.
-- 마이그레이션·RLS 변경 시에는 시드의 관리자/교사/목사님 계정으로 각각 조회·쓰기가 의도대로 되는지 확인한다(권한은 계정별로 결과가 달라진다). 핵심 정책(부서 생성·수정과 교회 관리자 지정·계정 차단(교회 관리자 전용), 부서별 학생·출석 조회와 `teachers_can_view_all` on/off, 목사님 쓰기, `teachers` 조회, 부서 설정 수정, 사전 등록·배정 대기 연결, 교사 출석 쓰기, 총평 답글 쓰기, 비활성 부서·소속·차단 계정, 마지막 교회 관리자 보호, 관리자 비밀번호 재설정 판정 `can_reset_password`)은 `supabase/tests/rls.test.sql`(pgTAP)에 있고 `supabase db reset` 후 `supabase test db`로 확인한다. 새 정책은 수동으로 확인한 뒤 이 파일에 케이스를 추가한다.
-- 화면의 역할별 동작은 개발 서버의 `/login` 테스트 계정 버튼으로 역할을 바꿔 가며 확인한다.
-- UI 변경은 로컬 개발 서버(또는 배포 연결 후 Vercel Preview Deployment)에서 반응형(모바일 폭 포함) 동작을 직접 확인한다.
+## 데이터 모델 — 지켜야 할 규칙
 
-## 데이터 모델 — Supabase Postgres
+상세: [docs/data-model-guide.md](docs/data-model-guide.md).
 
-"학생 1명 × 1일" 행이 쌓이는 세로형(long format) `attendance` 테이블 중심으로 설계하고, FK 제약조건으로 정합성을 DB가 강제하도록 한다.
+- 출석 상태는 출석 / 지각 / 결석 / 공예배 4종으로 고정한다(`check` 제약조건).
+- 당일 사유(`attendance.comment`)와 지속 특이사항(`student_notes`)을 하나로 합치지 않는다.
+- `attendance.class_id`는 그 당시 반이다. 학생이 반을 옮겨도 바꾸지 않는다.
+- 기본키는 `uuid`다. `c01`/`s014` 같은 커스텀 ID 코드를 만들지 않는다.
 
-테이블 생성 SQL, 컬럼별 타입·제약조건, RLS 정책, 반 이동 처리 등 실무 디테일은 **[docs/data-model-guide.md](docs/data-model-guide.md)**에 정리되어 있다. 스키마를 다루는 작업을 할 때는 이 문서를 먼저 확인한다.
+## 권한 모델 — 지켜야 할 규칙
 
-| 테이블               | 역할                                                              | 주요 컬럼                                                                                                     |
-| -------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `departments`        | 부서 마스터 · 부서별 설정                                         | id, name, sort_order, is_active, age_display, teachers_can_view_all, show_late_button, updated_by, updated_at |
-| `classes`            | 반 마스터 (부서 소속)                                             | id, department_id, name, is_active, created_at                                                                |
-| `students`           | 학생 마스터                                                       | id, name, class_id, enrolled_date, is_active, birth_date, grade_offset (-3~3), grade (폴백용, `0014`에서 삭제 예정) |
-| `attendance`         | 출석 기록 (1행 = 1명×1일)                                         | id, date, class_id, student_id, status, comment, recorded_by, recorded_at, last_modified_by, last_modified_at |
-| `student_notes`      | 학생 프로필 메모 (날짜 무관, 지속 특이사항)                       | id, student_id, note, created_by, created_at                                                                  |
-| `teachers`           | 로그인 계정 (첫 로그인 때 자동 생성)                              | id (auth.users.id), email, name, is_church_admin, is_active (false = 계정 차단)                               |
-| `teacher_departments` | 부서 소속 (부서별 역할, 사전 등록 포함)                          | id, department_id, teacher_id (null = 로그인 전 사전 등록), name, email, role, is_active                       |
-| `teacher_classes`    | 교사 ↔ 반 매핑 (다대다)                                           | teacher_id, class_id                                                                                          |
-| `teacher_attendance` | 교사 출석 기록 (1행 = 1소속×1일, 학생 `attendance`와 별도 테이블) | id, date, member_id (`teacher_departments.id`), status, comment, recorded_by, recorded_at, last_modified_by, last_modified_at |
-| `class_weekly_reviews` | 반별 주간 총평 (반·주당 1건, 공동 작성)                         | id, week_start, class_id, body, recorded_by, recorded_at, last_modified_by, last_modified_at                  |
-| `class_review_replies` | 총평에 대한 목사님 답글 (시간순 다건)                           | id, review_id, body, created_by, created_at                                                                   |
+상세: [docs/permissions.md](docs/permissions.md).
 
-- **출석 상태**는 출석 / 지각 / 결석 / 공예배 4종으로 고정 (Postgres `check` 제약조건으로 강제).
-- **코멘트는 2종을 구분해서 유지**한다: `attendance.comment`(당일 사유, 예: 지각 이유)와 `student_notes`(지속적 특이사항, 예: 알레르기). 이 둘을 하나로 합치지 않는다.
-- `c01`/`s014` 같은 커스텀 ID 코드는 쓰지 않는다 — Postgres가 `uuid` 기본키를 자동 생성하므로 수동 채번 로직이 필요 없다.
-- `classes.teacher_name` 같은 담당 교사 표시용 중복 컬럼은 두지 않는다 — `teacher_classes` 조인으로 담당 교사를 구하면 되므로, 데이터 중복과 갱신 누락 위험을 원천적으로 없앤다.
-- `attendance`는 여전히 자체 `class_id`를 갖는다 — 학생이 반을 옮겨도 과거 출석 기록은 "그 당시 속했던 반" 기준으로 남아야 하기 때문에, `students.class_id`(현재 반)와 별개로 유지한다.
-- `attendance`는 10개 컬럼이다 — `last_modified_by`/`last_modified_at`을 반드시 포함한다(아래 권한 모델 항목 참고).
-
-## 권한 모델
-
-- **역할은 부서별이다**: `teacher_departments.role`(관리자·교사·목사님)이 그 부서 안의 권한이고, 한 사람이 여러 부서에 다른 역할로 소속될 수 있다. 비활성 소속·비활성 부서의 소속·사전 등록(`teacher_id` null) 행은 권한을 주지 않는다.
-- **교회 관리자** (`teachers.is_church_admin`, 복수 가능): 모든 부서(비활성 부서 포함)에서 관리자 권한, 부서 생성·수정, 계정 차단(`teachers.is_active`)을 한다. 부서 활성 여부와 무관하며, 마지막 활성 교회 관리자는 해제·차단할 수 없다(트리거).
-- **부서 관리자** (`role='admin'`): 그 부서의 반·학생·통계 전체, 교사·학생·반 마스터 관리, 모든 기록 수정, 부서 설정(`departments.teachers_can_view_all`, `show_late_button`) 변경.
-- **교사**: 그 부서 설정이 기본(`teachers_can_view_all = true`)이면 부서의 모든 반·학생을 조회하고 출석을 입력·수정할 수 있다(학생 전체보기 포함). 부서 관리자가 스위치를 끄면 `teacher_classes`에 매핑된 담당 반만 가능하다. 스위치는 부서 단위 일괄 적용이며 교사별 개별 설정은 없다. 읽기·쓰기 권한은 분리하지 않는다. `student_notes`와 `attendance.comment`도 같은 범위로 공개된다.
-- **목사님** (`role='pastor'`): 소속 부서 모든 학생의 출석·코멘트·메모를 조회·수정할 수 있다. 반별 주간 총평 본문은 읽기만 하고, 총평 답글은 목사님만 쓴다.
-- **교사 출석**: 관리 대상은 그 부서의 활성 `role='teacher'` 소속(로그인 전 사전 등록 포함, 기록은 소속 id `member_id`로 저장해 첫 로그인 때 이관이 필요 없다)이고, 그 부서의 활성 소속 전원(교사·관리자·목사님)이 어떤 교사의 출석이든 입력·수정·조회할 수 있다(본인 체크인과 대리 입력을 구분하지 않음). 반에 종속되지 않으므로 `teachers_can_view_all`·`can_access_class`와 무관하며, 대상 검증은 RLS(`private.is_attendance_member`)가 한다. 교사 명단은 `list_attendance_teachers(p_department_id)`(security definer)로만 읽는다.
-- 로그인은 Google 계정 또는 앱에서 가입한 이메일·비밀번호(`/signup`, 확인 메일 링크를 눌러야 확인된 계정이 된다)다. 로그인에 성공하면 `register_self()`가 `teachers` 계정 행을 만들고 확인된 이메일이 같은 사전 등록 소속을 연결한다. 활성 부서의 활성 소속이 하나도 없으면 배정 대기 화면(`/pending`)만 보이고, 부서 관리자가 추가해야 들어온다. 차단된 계정(`teachers.is_active = false`)은 로그인 즉시 로그아웃된다. Supabase Auth 자체는 누구나 가입·로그인에 성공하므로 애플리케이션 레벨과 RLS 양쪽에서 이 조건을 확인한다.
-- **비밀번호 재설정**: 본인은 `/account/password`에서 바꾼다(현재 비밀번호는 묻지 않음). 관리자 임시 비밀번호 재설정은 `can_reset_password(target)`(security definer)이 호출자 세션으로 판정한다 — 교회 관리자는 본인 외 모든 활성 계정, 부서 관리자는 교회 관리자·관리자 소속이 아닌 대상의 활성 소속 전부가 본인이 관리하는 부서일 때만(겸임 교사는 두 부서 모두 관리해야, 배정 대기 계정은 교회 관리자만), 차단 계정은 불가. 통과했을 때만 서버 전용 `lib/supabase/admin.ts`(서비스 키)가 Auth admin API로 비밀번호와 `app_metadata.must_change_password`를 넣고, `getAccess()`는 그 계정을 바꿀 때까지 `/account/password`로 보낸다(DB RLS는 이 표시를 보지 않는다 — 화면 흐름 강제).
-- 권한은 애플리케이션 코드뿐 아니라 **Supabase RLS(Row Level Security) 정책으로 DB 레벨에서도 이중으로 강제**한다 — Server Action에서의 권한 체크가 누락되더라도 DB가 잘못된 접근을 막아주는 것이 Postgres 전환의 핵심 이점이다.
-- **과거 기록 수정에 잠금이 없다** — 모든 교사가 지난 날짜 기록을 자유롭게 수정할 수 있는 것이 확정된 설계다. 이를 막는 잠금/승인 로직을 임의로 추가하지 않는다. 대신 감사 추적을 위해 `attendance`에 `last_modified_by`/`last_modified_at` 컬럼을 둔다 — 최초 입력 시 `recorded_*`와 동일값, 이후 수정 시에만 갱신.
-- 동시 편집(두 교사가 같은 날짜·같은 반을 동시에 저장) 경합은 Postgres의 트랜잭션과 `(date, student_id)` unique 제약조건 + `upsert(on conflict)`로 처리한다. 별도의 수동 락은 두지 않는다 — DB가 원자성을 보장해준다.
-
-## 화면 흐름
-
-로그인(Google 계정) → 출석 입력(반/날짜 선택은 별도 화면 없이 이 화면 상단 컨텍스트 바에서 처리 — 교사는 담당 반만, 관리자는 전체+필터, 날짜 기본값은 이번 주 일요일. 학생 리스트 + 상태 버튼 + 당일 코멘트 + 반 하나 선택 시 하단에 반별 주간 총평. 상단 `학생 | 교사` 탭으로 교사 출석도 같은 화면에서 입력 — [docs/screens/teacher-attendance.md](docs/screens/teacher-attendance.md). 상세 설계: [docs/screens/attendance-input.md](docs/screens/attendance-input.md)) → 학생 상세(출석 이력 + 프로필 메모, 상세 설계: [docs/screens/student-detail.md](docs/screens/student-detail.md))
-
-통계 화면의 기본 탭은 `대시보드`이고([docs/screens/admin-dashboard.md](docs/screens/admin-dashboard.md)), 반별 출석·코멘트·주간 총평 + 목사님 답글을 모아 보는 "주별 모아보기"는 `주별` 서브 탭, 기존 월간 출석률 통계는 "월별" 서브 탭이다 — [docs/screens/weekly-review.md](docs/screens/weekly-review.md), [docs/screens/statistics.md](docs/screens/statistics.md).
-
-엑셀 내보내기는 별도 화면이 아니라 각 조회 화면(출석 입력 목록, 통계)에 "엑셀로 내보내기" 버튼으로 곁들인다 — 서버(Route Handler)에서 `exceljs`로 `.xlsx`를 생성해 다운로드시킨다 (SheetJS `xlsx`는 npm 배포판에 미패치 취약점이 있어 사용하지 않는다).
+- 역할(관리자·교사·목사님)은 부서별이다. 교회 관리자는 모든 부서의 관리자다.
+- 권한은 앱 코드와 Supabase RLS에서 이중으로 강제한다.
+- 과거 기록 수정에는 잠금이 없다. 잠금·승인 로직을 임의로 추가하지 않는다.
 
 ## 코드 스타일
 
@@ -147,7 +107,7 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 
 - 커밋 전에 사용자에게 확인한다.
 - /feature-commit-merge 스킬을 사용해서 커밋하는 것을 지향한다. 단, `feature-dev` 하네스로 진행한 작업은 하네스의 커밋 계획 규칙을 따른다.
-- `docs/data-model-guide.md`, `docs/status.md`와 이 AGENTS.md는 기능 변경 시 함께 갱신 대상인지 확인하고, 확정된 설계를 코드가 벗어나면 해당 문서가 최신화되어야 한다.
+- `docs/data-model-guide.md`, `docs/permissions.md`, `docs/development.md`, `docs/status.md`와 이 AGENTS.md는 기능 변경 시 함께 갱신 대상인지 확인하고, 확정된 설계를 코드가 벗어나면 해당 문서가 최신화되어야 한다.
 - `supabase/migrations/*.sql`은 스키마 변경의 단일 소스다 — Supabase Studio에서 직접 테이블을 고치고 마이그레이션 파일에 반영하지 않는 방식은 지양한다(드리프트 방지).
 
 ## 개발 우선순위 (로드맵)

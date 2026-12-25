@@ -20,7 +20,7 @@ description: 교회 출석 앱의 기능 개발 오케스트레이터. 설계 �
 - 작업 트리에 커밋되지 않은 무관한 변경이 있으면 시작 전에 사용자에게 알린다.
 
 ## 1단계: 범위 확정 (메인이 직접)
-1. `AGENTS.md`, 관련 `docs/screens/*.md`, `docs/data-model-guide.md`를 읽고 요청이 어느 설계에 해당하는지 찾는다.
+1. `AGENTS.md`, 관련 `docs/screens/*.md`, `docs/data-model-guide.md`, `docs/permissions.md`를 읽고 요청이 어느 설계에 해당하는지 찾는다.
 2. 설계 문서가 없거나 권한·데이터 삭제처럼 되돌리기 어려운 결정이 비어 있으면 구현 전에 사용자에게 묻는다. 로드맵 우선순위(P1→P3)를 건너뛰는 요청이면 먼저 확인한다.
 3. implementer에게 넘길 요청문을 만든다: 기능 설명, 설계 문서 경로, 범위 밖 항목.
 

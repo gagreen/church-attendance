@@ -135,7 +135,7 @@ type DashboardData = {
 - `components/AppHeader.tsx`: 통계 화면에서 헤더 폭을 본문과 맞추기 위해 컨테이너 폭을 넓힐 수 있게 한다(예: `wide` prop).
 - `lib/database.types.ts`: 0011 적용 후 재생성.
 
-## 검증 (AGENTS.md "테스트 방법" 기준)
+## 검증 ([development.md](../development.md#테스트-방법) 기준)
 
 - `npm test`: `lib/dashboard.ts`의 범위 계산(연말을 넘는 12개월, 12주), 대비 계산(`null` 포함) 테스트.
 - 로컬 `supabase db reset` 후 시드 계정으로 확인:

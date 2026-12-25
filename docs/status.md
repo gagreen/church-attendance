@@ -11,3 +11,11 @@
 - **교사 출석 통계·엑셀·이력 구현 완료**: 통계(`/statistics`) `교사` 탭(월간 출석률·교사 전용 엑셀 `/statistics/export/teachers`)과 읽기 전용 이력 화면(`/teachers/[id]`, id는 소속 id). 현재 부서 활성 소속 전원이 본다. 마이그레이션 `0015`(`teacher_month_stats`, **프로덕션 미적용**)가 필요하다. 설계: [docs/screens/teacher-attendance.md](screens/teacher-attendance.md).
 - **아직 안 된 것**: 주별 모아보기 엑셀 내보내기.
 - `0001`~`0011`은 프로덕션에 모두 적용 완료(`0010` 가입 전 교사 출석, `0011` 대시보드 포함). `0012`·`0013`은 로컬에만 적용했고 `lib/database.types.ts`는 `0013` 기준(로컬)으로 재생성되어 있다. 이후 `0015`(교사 통계)를 로컬에 적용하고 타입을 다시 생성했다.
+
+## 화면 흐름
+
+로그인(Google 계정) → 출석 입력(반/날짜 선택은 별도 화면 없이 이 화면 상단 컨텍스트 바에서 처리 — 교사는 담당 반만, 관리자는 전체+필터, 날짜 기본값은 이번 주 일요일. 학생 리스트 + 상태 버튼 + 당일 코멘트 + 반 하나 선택 시 하단에 반별 주간 총평. 상단 `학생 | 교사` 탭으로 교사 출석도 같은 화면에서 입력 — [screens/teacher-attendance.md](screens/teacher-attendance.md). 상세 설계: [screens/attendance-input.md](screens/attendance-input.md)) → 학생 상세(출석 이력 + 프로필 메모, 상세 설계: [screens/student-detail.md](screens/student-detail.md))
+
+통계 화면의 기본 탭은 `대시보드`이고([screens/admin-dashboard.md](screens/admin-dashboard.md)), 반별 출석·코멘트·주간 총평 + 목사님 답글을 모아 보는 "주별 모아보기"는 `주별` 서브 탭, 기존 월간 출석률 통계는 "월별" 서브 탭이다 — [screens/weekly-review.md](screens/weekly-review.md), [screens/statistics.md](screens/statistics.md).
+
+엑셀 내보내기는 별도 화면이 아니라 각 조회 화면(출석 입력 목록, 통계)에 "엑셀로 내보내기" 버튼으로 곁들인다 — 서버(Route Handler)에서 `exceljs`로 `.xlsx`를 생성해 다운로드시킨다 (SheetJS `xlsx`는 npm 배포판에 미패치 취약점이 있어 사용하지 않는다).
