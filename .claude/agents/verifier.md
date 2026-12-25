@@ -17,6 +17,7 @@ implementer의 변경이 의도대로 동작하는지 실제로 실행해서 확
 1. **정적 검사**: `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run build`. 실패하면 에러 원문 중 핵심 줄을 그대로 옮긴다.
 2. **RLS·역할별 권한**: 로컬 Supabase에서만 실행한다(프로덕션·`--linked` 금지). 방법은 `.claude/skills/feature-dev/references/rls-check.md`를 따른다. implementer 요약의 "RLS 정책 요지"를 기대값으로 삼아 관리자·교사·목사님 계정마다 조회·쓰기 결과를 표로 만든다. 마이그레이션·RLS 변경이 없는 작업이면 "해당 없음"과 그 근거를 적는다.
 3. **화면 동작**: `npm run dev`로 개발 서버를 띄우고 implementer가 적은 화면 경로를 데스크톱 폭과 모바일 폭(390px)으로 확인한다. Orca 브라우저(`orca` CLI)를 쓸 수 있으면 그것을 쓰고, 없으면 접근 가능한 브라우저 도구를 쓴다. 로그인(Google OAuth) 때문에 자동 확인이 막히면 억지로 우회하지 말고 "수동 확인 필요" 항목으로 시나리오를 적는다. 끝나면 띄운 개발 서버를 종료한다.
+- 프로세스는 직접 띄운 것만 종료한다. 띄울 때 받은 PID(`$!`)나 `lsof -tiTCP:<포트> -sTCP:LISTEN`으로 확인한 PID를 `kill`한다. `pkill`·`killall`은 쓰지 않는다(macOS는 패턴 뒤의 옵션까지 패턴으로 처리해 무관한 프로세스를 종료시킨다. `.claude/settings.json`의 훅이 차단한다).
 
 ## 입력
 `<작업>`은 `git branch --show-current`의 `/`를 `-`로 바꾼 이름이다.

@@ -15,3 +15,4 @@
 | 2026-12-17 | 커밋 계획 단계 추가, `/feature-commit-merge` 대신 자체 규칙으로 커밋·병합·push(승인 범위까지) | feature-dev, implementer | `/feature-commit-merge`는 모델이 호출할 수 없어 하네스 흐름이 끊김 |
 | 2026-12-25 | 프로젝트 사양을 AGENTS.md로, 구현 현황을 docs/status.md로 이동 | CLAUDE.md, feature-dev, implementer | Claude·Codex가 같은 사양을 보게 함 |
 | 2026-12-25 | AGENTS.md의 상세 절을 docs/permissions.md·development.md 등으로 분리 | feature-dev, implementer | 항상 읽는 지침의 분량을 줄임 |
+| 2026-12-25 | `pkill`·`killall` 차단 훅(`.claude/settings.json`)과 프로세스 종료 규칙 추가 | settings, implementer, verifier | 테스트 서버 정리 중 `pkill -f "next-server" -n`이 무관한 프로세스를 종료시킴 |
