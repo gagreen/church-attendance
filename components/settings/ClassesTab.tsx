@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Sheet } from '@/components/attendance/Sheet';
+import { Sheet } from '@/components/shared/Sheet';
 import { createClass, updateClass } from '@/app/actions/classes';
 import type { ClassAdminRow } from '@/app/actions/settings';
 import {
@@ -13,7 +13,7 @@ import {
   secondaryButtonClass,
   useAction,
   useDepartmentId,
-} from './ui';
+} from '@/components/shared/ui';
 
 export function ClassesTab({
   classes,

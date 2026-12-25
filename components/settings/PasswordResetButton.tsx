@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Sheet } from '@/components/attendance/Sheet';
+import { Sheet } from '@/components/shared/Sheet';
 import { resetPassword } from '@/app/actions/account';
-import { primaryButtonClass, secondaryButtonClass } from './ui';
+import { primaryButtonClass, secondaryButtonClass } from '@/components/shared/ui';
 
 // 관리자 임시 비밀번호 재설정. 결과 비밀번호는 이 시트에서 한 번만 보여주고 다시 볼 수 없다.
 export function PasswordResetButton({

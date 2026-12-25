@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { AttendanceInitialContext } from '@/app/actions/attendance';
-import { loadStoredContext, saveStoredContext, type AttendanceTab } from '@/lib/attendanceStorage';
+import { loadStoredContext, saveStoredContext, type AttendanceTab } from '@/lib/attendance/attendanceStorage';
 import { isSameSundayWeek } from '@/lib/date';
-import { ClassPicker } from './ClassPicker';
+import { ClassPicker } from '@/components/shared/ClassPicker';
 import { DatePicker } from './DatePicker';
 import { StudentAttendancePanel } from './StudentAttendancePanel';
 import { TeacherAttendancePanel } from './TeacherAttendancePanel';

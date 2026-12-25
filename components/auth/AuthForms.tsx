@@ -11,8 +11,8 @@ import {
   type ResendState,
   type SignUpState,
 } from '@/app/actions/auth';
-import { Field, inputClass, primaryButtonClass, secondaryButtonClass } from '@/components/settings/ui';
-import { PASSWORD_MIN_LENGTH } from '@/lib/passwordRules';
+import { Field, inputClass, primaryButtonClass, secondaryButtonClass } from '@/components/shared/ui';
+import { PASSWORD_MIN_LENGTH } from '@/lib/auth/passwordRules';
 
 // 16px 글자: iOS Safari가 작은 입력란에 포커스할 때 화면을 확대하지 않게 한다.
 const authInputClass = `${inputClass} h-11 text-base`;

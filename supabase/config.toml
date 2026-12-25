@@ -184,7 +184,7 @@ enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-# 앱 검증(lib/passwordRules.ts의 PASSWORD_MIN_LENGTH)·프로덕션 대시보드 설정과 같은 값으로 둔다.
+# 앱 검증(lib/auth/passwordRules.ts의 PASSWORD_MIN_LENGTH)·프로덕션 대시보드 설정과 같은 값으로 둔다.
 minimum_password_length = 8
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`

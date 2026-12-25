@@ -5,7 +5,7 @@ import { addDays } from '@/lib/date';
 import type { AttendanceStatus } from '@/lib/db/attendance';
 import type { Department } from '@/lib/db/teachers';
 import { studentAge } from '@/lib/studentAge';
-import { EMPTY_CLASS_REVIEW, type ClassReview, type WeeklyAttendanceRow } from '@/lib/weeklyOverview';
+import { EMPTY_CLASS_REVIEW, type ClassReview, type WeeklyAttendanceRow } from '@/lib/statistics/weeklyOverview';
 
 // teachers는 본인·관리자만 select 가능해서(teachers_select_self), 총평 마지막 수정자·답글 작성자 이름은
 // list_teacher_names(security definer, 0009)로만 읽는다 — list_attendance_teachers와 같은 이유.

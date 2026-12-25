@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { ClassStatisticsResult, StatisticsInitialContext } from '@/app/actions/statistics';
 import type { TeacherStatisticsResult } from '@/app/actions/teacherStatistics';
 import type { WeeklyOverview, WeeklyOverviewInitialContext } from '@/app/actions/weeklyReview';
-import type { DashboardData } from '@/lib/dashboard';
+import type { DashboardData } from '@/lib/statistics/dashboard';
 import { DashboardScreen } from './DashboardScreen';
 import { MonthlyStatisticsScreen } from './MonthlyStatisticsScreen';
 import { TeacherStatisticsScreen } from './TeacherStatisticsScreen';

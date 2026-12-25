@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import type { AttendanceStatus, AttendanceViewRow } from '@/app/actions/attendance';
-import { AttendanceStatusRow } from './AttendanceStatusRow';
+import { AttendanceStatusRow } from '@/components/shared/AttendanceStatusRow';
 
 export function StudentRow({
   row,

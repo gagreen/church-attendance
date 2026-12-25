@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Sheet } from '@/components/attendance/Sheet';
+import { Sheet } from '@/components/shared/Sheet';
 import {
   createDepartment,
   moveDepartment,
@@ -14,7 +14,7 @@ import {
 } from '@/app/actions/churchAdmin';
 import type { SaveResult } from '@/lib/actionResult';
 import { PasswordResetButton } from './PasswordResetButton';
-import { Field, ROLE_LABELS, SectionHeader, inputClass, primaryButtonClass, secondaryButtonClass, useAction } from './ui';
+import { Field, ROLE_LABELS, SectionHeader, inputClass, primaryButtonClass, secondaryButtonClass, useAction } from '@/components/shared/ui';
 
 // 교회 관리자 전용: 부서 추가·이름·순서·활성 + 계정의 교회 관리자 지정과 차단.
 export function DepartmentsTab({ data, showToast }: { data: ChurchAdminData; showToast: (message: string) => void }) {

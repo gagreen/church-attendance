@@ -14,7 +14,7 @@ import {
   type Membership,
   type TeacherRole,
 } from '@/lib/db/teachers';
-import { DEPARTMENT_COOKIE, pickCurrentDepartment } from '@/lib/departmentSelection';
+import { DEPARTMENT_COOKIE, pickCurrentDepartment } from '@/lib/auth/departmentSelection';
 
 export type { Department, Membership, TeacherRole };
 

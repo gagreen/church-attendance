@@ -2,8 +2,8 @@ import type { NextRequest } from 'next/server';
 import { getAccess } from '@/lib/auth';
 import { isValidDate } from '@/lib/date';
 import { listAttendanceForExport } from '@/lib/db/attendanceExport';
-import { resolveClassDepartment } from '@/lib/permissions';
-import { parseStatisticsParams } from '@/lib/statisticsParams';
+import { resolveClassDepartment } from '@/lib/auth/permissions';
+import { parseStatisticsParams } from '@/lib/statistics/statisticsParams';
 import { buildAttendanceWorkbook } from '@/lib/xlsx';
 
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

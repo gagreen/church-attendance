@@ -1,6 +1,6 @@
 import { requireTeacher } from '@/lib/auth';
 import { getAttendanceInitialContext } from '@/app/actions/attendance';
-import { AppHeader } from '@/components/AppHeader';
+import { AppHeader } from '@/components/layout/AppHeader';
 import { AttendanceScreen } from '@/components/attendance/AttendanceScreen';
 
 export default async function Home() {

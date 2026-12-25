@@ -6,7 +6,7 @@ import { changeOwnPassword, getAccess } from '@/lib/auth';
 import { setTemporaryPassword } from '@/lib/db/authUsers';
 import { canResetPassword } from '@/lib/db/teachers';
 import { isUuid } from '@/lib/masterValidation';
-import { checkNewPassword, generateTemporaryPassword } from '@/lib/passwordRules';
+import { checkNewPassword, generateTemporaryPassword } from '@/lib/auth/passwordRules';
 
 export type ChangePasswordState = { error?: string };
 

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { getAccess, type Access } from '@/lib/auth';
-import { SignOutButton } from '@/components/SignOutButton';
+import { SignOutButton } from '@/components/auth/SignOutButton';
 
 export const metadata: Metadata = { title: '배정 대기 · 교회 출석 관리' };
 

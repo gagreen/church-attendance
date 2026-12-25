@@ -3,7 +3,7 @@
 import { cookies } from 'next/headers';
 import { requireTeacher } from '@/lib/auth';
 import type { SaveResult } from '@/lib/actionResult';
-import { DEPARTMENT_COOKIE } from '@/lib/departmentSelection';
+import { DEPARTMENT_COOKIE } from '@/lib/auth/departmentSelection';
 
 // 헤더 부서 선택. 이용 가능한 부서만 쿠키에 저장한다(다음 요청부터 getAccess가 다시 검증).
 export async function selectDepartment(params: { departmentId: string }): Promise<SaveResult> {

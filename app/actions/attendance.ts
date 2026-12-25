@@ -2,7 +2,7 @@
 
 import { requireTeacher } from '@/lib/auth';
 import { toFailure } from '@/lib/actionResult';
-import { splitRecordedElsewhere, withCurrentClasses } from '@/lib/permissions';
+import { splitRecordedElsewhere, withCurrentClasses } from '@/lib/auth/permissions';
 import { thisWeekSundayInKST } from '@/lib/date';
 import { listAccessibleClasses, listAssignedClassIds, type ClassOption } from '@/lib/db/classes';
 import { listActiveStudents } from '@/lib/db/students';

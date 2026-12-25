@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Sheet } from '@/components/attendance/Sheet';
+import { Sheet } from '@/components/shared/Sheet';
 import { createStudent, updateStudent } from '@/app/actions/students';
 import type { ClassAdminRow, OtherDepartmentClasses, StudentAdminRow } from '@/app/actions/settings';
 import { todayInKST } from '@/lib/date';
@@ -15,7 +15,7 @@ import {
   secondaryButtonClass,
   useAction,
   useDepartmentId,
-} from './ui';
+} from '@/components/shared/ui';
 
 const GRADE_OFFSET_OPTIONS = [
   { value: 3, label: '+3' },

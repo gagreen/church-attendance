@@ -19,7 +19,7 @@ import {
   assertStudentInCurrentDepartment,
   assertStudentsWritable,
   resolveStudentDepartment,
-} from '@/lib/permissions';
+} from '@/lib/auth/permissions';
 import { isGradeOffset, isUuid, isValidEnrolledDate, normalizeName, parseBirthDate } from '@/lib/masterValidation';
 import {
   listAttendanceHistoryForYear,

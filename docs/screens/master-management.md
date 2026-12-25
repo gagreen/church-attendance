@@ -142,7 +142,7 @@ type UpdateClassParams = { classId: string; name?: string; isActive?: boolean };
 **동작 규칙**
 - **표시만 제어한다.** `attendance.status`의 `check` 제약(4종 고정)은 그대로 두고, Server Action(`saveAttendanceStatus`)에서도 `지각` 저장을 막지 않는다. 화면을 열어둔 채 설정이 바뀐 오래된 탭에서 `지각`이 저장될 수 있지만 데이터 정합성에는 문제가 없다.
 - **이미 `지각`으로 저장된 기록은 숨기지 않는다.** 설정을 꺼도 과거·기존 기록이 사라지거나 `미체크`처럼 보이면 안 되므로, 행의 현재 상태가 `지각`이면 그 행에 한해 `지각` 버튼을 선택된 상태로 계속 렌더링한다(다른 상태로 바꾸면 그 행에서도 사라진다). 새로 `지각`을 선택하는 것만 불가능해진다.
-- 상태 버튼 렌더링은 출석 입력 화면과 학생 상세 화면이 공유하는 컴포넌트([components/attendance/AttendanceStatusRow.tsx](../../components/attendance/AttendanceStatusRow.tsx))의 `STATUS_ORDER`에서 한 번만 처리한다 — 화면별로 필터링 로직을 따로 짜지 않는다. 설정값은 화면 조회 시 서버에서 읽어 prop으로 내려준다.
+- 상태 버튼 렌더링은 출석 입력 화면과 학생 상세 화면이 공유하는 컴포넌트([components/shared/AttendanceStatusRow.tsx](../../components/shared/AttendanceStatusRow.tsx))의 `STATUS_ORDER`에서 한 번만 처리한다 — 화면별로 필터링 로직을 따로 짜지 않는다. 설정값은 화면 조회 시 서버에서 읽어 prop으로 내려준다.
 - 버튼이 3개가 되면 나머지 버튼이 한 줄을 균등 분할한다(레이아웃 재조정 불필요).
 - **통계·엑셀은 영향받지 않는다.** 이미 쌓인 `지각` 기록이 있고 출석률 분자에도 포함되므로 집계 정의와 `지각` 컬럼은 그대로 둔다(끈 이후의 달은 `지각`이 0으로 나올 뿐이다).
 - 요약 바(출석 입력 화면)의 `지각 n` 항목도 표시를 끄면 숨긴다. 단, 그날 실제로 `지각` 기록이 1건 이상 있으면 숫자가 누락되지 않도록 계속 보여준다.

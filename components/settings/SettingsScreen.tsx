@@ -8,7 +8,7 @@ import { DepartmentsTab } from './DepartmentsTab';
 import { GlobalSettings } from './GlobalSettings';
 import { StudentsTab } from './StudentsTab';
 import { TeachersTab } from './TeachersTab';
-import { DepartmentIdContext, useToast } from './ui';
+import { DepartmentIdContext, useToast } from '@/components/shared/ui';
 
 const TABS = [
   { key: 'teachers', label: '교사' },

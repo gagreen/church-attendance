@@ -1,7 +1,7 @@
 'use server';
 
 import { requireTeacher } from '@/lib/auth';
-import type { DashboardData } from '@/lib/dashboard';
+import type { DashboardData } from '@/lib/statistics/dashboard';
 import { getDashboardData as queryDashboardData } from '@/lib/db/dashboard';
 import { currentMonthInKST, todayInKST } from '@/lib/date';
 

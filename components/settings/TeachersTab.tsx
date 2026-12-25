@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Sheet } from '@/components/attendance/Sheet';
+import { Sheet } from '@/components/shared/Sheet';
 import {
   addMember,
   assignMember,
@@ -23,7 +23,7 @@ import {
   secondaryButtonClass,
   useAction,
   useDepartmentId,
-} from './ui';
+} from '@/components/shared/ui';
 import { PasswordResetButton } from './PasswordResetButton';
 
 const ROLES: TeacherRole[] = ['teacher', 'admin', 'pastor'];

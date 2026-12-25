@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { StatusCounts } from '@/app/actions/statistics';
-import { summarizeDashboard, type DashboardData, type TrendPoint } from '@/lib/dashboard';
+import { summarizeDashboard, type DashboardData, type TrendPoint } from '@/lib/statistics/dashboard';
 
 // 통계 > 대시보드 탭(관리자 전용, docs/screens/admin-dashboard.md). PC(lg)의 그리드 배치가 기준이고,
 // lg 미만에서는 같은 블록을 한 열로 쌓는다.

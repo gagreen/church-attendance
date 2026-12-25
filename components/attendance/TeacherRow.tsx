@@ -2,7 +2,7 @@
 
 import type { AttendanceStatus } from '@/app/actions/attendance';
 import type { TeacherAttendanceRow } from '@/app/actions/teacherAttendance';
-import { AttendanceStatusRow } from './AttendanceStatusRow';
+import { AttendanceStatusRow } from '@/components/shared/AttendanceStatusRow';
 
 export function TeacherRow({
   row,

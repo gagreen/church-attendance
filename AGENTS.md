@@ -95,7 +95,7 @@ supabase gen types typescript --linked > lib/database.types.ts   # 스키마 변
 
 ## 코드 스타일
 
-- 디렉터리는 기능 단위로 나눈다: `app/`(라우트·페이지·Server Actions), `lib/db/`(Supabase 쿼리 헬퍼, 테이블별 파일 분리 — `classes.ts`/`students.ts`/`attendance.ts` 등), `lib/auth.ts`(로그인·권한 판단), `lib/xlsx.ts`(엑셀 생성 헬퍼), `components/`(화면 단위 UI 컴포넌트), `supabase/migrations/`(스키마 SQL).
+- 디렉터리는 기능 단위로 나눈다: `app/`(라우트·페이지·Server Actions), `lib/db/`(Supabase 쿼리 헬퍼, 테이블별 파일 분리 — `classes.ts`/`students.ts`/`attendance.ts` 등), `lib/auth/index.ts`(로그인·권한 판단), `lib/xlsx.ts`(엑셀 생성 헬퍼), `components/`(화면 단위 UI 컴포넌트, 여러 화면이 쓰는 것은 `shared/`), `supabase/migrations/`(스키마 SQL).
 - DB I/O는 `lib/db/`의 쿼리 헬퍼로만 하고, 페이지/컴포넌트/Server Action에서 Supabase 클라이언트를 직접 호출해 임의 쿼리를 짜지 않는다.
 - 클라이언트에서 직접 호출되는 서버 로직은 Next.js Server Actions(`'use server'`)로 작성하고, `app/actions/` 아래 화면 단위 파일로 분리한다(예: `app/actions/attendance.ts`의 `getAttendanceView`, `saveAttendance`). 내부 헬퍼는 `lib/db/`에 두고 export하지 않는 함수로 캡슐화해 클라이언트에서 호출 불가능하게 한다.
 - 서버 함수는 화면별로 필요한 최소 데이터만 반환한다(풀 테이블 전송 지양) — 예: 출석 입력 화면 조회 함수는 학생별 `id`/`name`/`status`만 내려주고, `recorded_by` 같은 내부 감사 필드는 노출하지 않는다.

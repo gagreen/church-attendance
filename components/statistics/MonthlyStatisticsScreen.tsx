@@ -9,7 +9,7 @@ import {
   type StatusCounts,
 } from '@/app/actions/statistics';
 import { addMonths, formatMonthLabel } from '@/lib/date';
-import { ClassPicker } from '@/components/attendance/ClassPicker';
+import { ClassPicker } from '@/components/shared/ClassPicker';
 
 type LoadState = 'loading' | 'ready' | 'error';
 

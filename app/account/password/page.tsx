@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getAccess } from '@/lib/auth';
-import { ChangePasswordForm } from '@/components/AuthForms';
-import { SignOutButton } from '@/components/SignOutButton';
+import { ChangePasswordForm } from '@/components/auth/AuthForms';
+import { SignOutButton } from '@/components/auth/SignOutButton';
 
 export const metadata: Metadata = { title: '비밀번호 변경 · 교회 출석 관리' };
 

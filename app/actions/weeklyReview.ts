@@ -13,11 +13,11 @@ import {
   listWeeklyAttendance,
   upsertClassReview,
 } from '@/lib/db/weeklyReview';
-import { buildWeeklyOverview, type ClassReview, type WeeklyOverview } from '@/lib/weeklyOverview';
-import { parseClassReviewParams, parseWeeklyOverviewParams } from '@/lib/weeklyReviewParams';
-import { assertCanDeleteReply, assertCanReply, assertCanWriteReview } from '@/lib/permissions';
+import { buildWeeklyOverview, type ClassReview, type WeeklyOverview } from '@/lib/statistics/weeklyOverview';
+import { parseClassReviewParams, parseWeeklyOverviewParams } from '@/lib/statistics/weeklyReviewParams';
+import { assertCanDeleteReply, assertCanReply, assertCanWriteReview } from '@/lib/auth/permissions';
 
-export type { ClassReview, ReviewReply, WeeklyClassCard, WeeklyOverview } from '@/lib/weeklyOverview';
+export type { ClassReview, ReviewReply, WeeklyClassCard, WeeklyOverview } from '@/lib/statistics/weeklyOverview';
 export type { ClassOption } from '@/lib/db/classes';
 
 // 출석 입력 화면 하단 총평. week_start는 서버에서 sundayOfWeek로 계산한다 — 평일 날짜를 열어도 그 주 총평이 보인다.

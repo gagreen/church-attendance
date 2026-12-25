@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Teacher } from '@/lib/auth';
-import { DepartmentPicker } from '@/components/DepartmentPicker';
-import { SignOutButton } from '@/components/SignOutButton';
+import { DepartmentPicker } from '@/components/layout/DepartmentPicker';
+import { SignOutButton } from '@/components/auth/SignOutButton';
 
 const ROLE_LABELS = { admin: '관리자', teacher: '교사', pastor: '목사님' } as const;
 

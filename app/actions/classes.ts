@@ -5,7 +5,7 @@ import { DEPARTMENT_ADMIN_ERROR, requireDepartmentAdmin } from '@/lib/auth';
 import { toFailure, type SaveResult } from '@/lib/actionResult';
 import { insertClass, updateClassRow } from '@/lib/db/classes';
 import { isUuid, normalizeName } from '@/lib/masterValidation';
-import { assertClassesInCurrentDepartment } from '@/lib/permissions';
+import { assertClassesInCurrentDepartment } from '@/lib/auth/permissions';
 
 export type { SaveResult } from '@/lib/actionResult';
 

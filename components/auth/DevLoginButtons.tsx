@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react';
 import { signInAsSeedUser, type SignInState } from '@/app/actions/auth';
-import { SEED_ACCOUNTS } from '@/lib/seedAccounts';
+import { SEED_ACCOUNTS } from '@/lib/auth/seedAccounts';
 
 // 개발 모드 전용 테스트 계정 로그인(로컬 시드 계정). 로그인 화면이 NODE_ENV로 렌더 여부를 결정한다.
 export function DevLoginButtons({ next }: { next?: string }) {

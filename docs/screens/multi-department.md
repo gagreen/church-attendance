@@ -172,7 +172,7 @@ Google 로그인 (누구나 성공)
 
 ## 화면
 
-- **현재 부서**: 상단 헤더에 부서 선택. 소속 부서가 1개면 숨긴다(청소년부만 쓰는 지금 화면과 동일). 선택값은 쿠키에 저장하고 서버(`lib/auth.ts`)가 "활성 소속 부서인지" 검증한 뒤 사용한다 — 쿠키는 신뢰하지 않고 RLS가 최종 방어.
+- **현재 부서**: 상단 헤더에 부서 선택. 소속 부서가 1개면 숨긴다(청소년부만 쓰는 지금 화면과 동일). 선택값은 쿠키에 저장하고 서버(`lib/auth/index.ts`)가 "활성 소속 부서인지" 검증한 뒤 사용한다 — 쿠키는 신뢰하지 않고 RLS가 최종 방어.
 - 출석 입력·학생 상세·통계·엑셀 내보내기: 반 목록·교사 목록·통계를 현재 부서로 한정. 반 id로 들어오는 기존 URL은 반 → 부서로 판단하므로 그대로 동작.
 - 학생 탭: 학년 선택 → **생년월일 입력 + Grade Offset 선택**(-1/0/+1 등, 기본 0) + 입력값으로 계산한 학년/나이 미리보기. 생년월일 미입력 학생 표시.
 - 설정(`/settings`): 진입 조건이 "현재 부서 admin"으로 바뀐다. 전역 설정 → "부서 설정"(조회 스위치·지각 버튼·**학년/나이 표시 선택**). 교회 관리자에게만 `부서` 탭(부서 추가·이름·순서·비활성화, 계정 차단, 교회 관리자 지정).
@@ -185,13 +185,13 @@ Google 로그인 (누구나 성공)
 
 ## 코드 영향 범위
 
-- `lib/auth.ts`: `completeSignIn`이 화이트리스트 거부 대신 `register_self()` 호출. `getAccess()`에 "대기(소속 없음)" 상태 추가. `Teacher.role` → `memberships: {departmentId, role}[]` + `isChurchAdmin`, `requireTeacher()`가 현재 부서와 역할을 함께 반환, `requireAdmin()` → 현재 부서 admin 검사.
+- `lib/auth/index.ts`: `completeSignIn`이 화이트리스트 거부 대신 `register_self()` 호출. `getAccess()`에 "대기(소속 없음)" 상태 추가. `Teacher.role` → `memberships: {departmentId, role}[]` + `isChurchAdmin`, `requireTeacher()`가 현재 부서와 역할을 함께 반환, `requireAdmin()` → 현재 부서 admin 검사.
 - 대기 화면(신규, `/pending` 등) + `app/login` 의 `not_allowed` 에러 안내 정리, `proxy.ts` 확인.
-- 초대 → 사전 등록 교체: `app/actions/teachers.ts`의 초대 액션 → 교사 등록·연결 액션, `lib/db/teachers.ts`의 초대 쿼리 → 소속 쿼리, `components/settings/TeachersTab.tsx`·`SettingsScreen.tsx`의 초대 UI → 등록 폼·"로그인 전" 행. 교사 출석의 teacher/invite 이중 대상(`lib/teacherAttendanceTarget.ts`·`lib/attendanceFlushBody.ts`·`lib/db/teacherAttendance.ts`·`components/attendance/TeacherRow.tsx`·`app/actions/teacherAttendance.ts`)은 `member_id` 하나로 단순화하고 관련 테스트 갱신.
+- 초대 → 사전 등록 교체: `app/actions/teachers.ts`의 초대 액션 → 교사 등록·연결 액션, `lib/db/teachers.ts`의 초대 쿼리 → 소속 쿼리, `components/settings/TeachersTab.tsx`·`SettingsScreen.tsx`의 초대 UI → 등록 폼·"로그인 전" 행. 교사 출석의 teacher/invite 이중 대상(`lib/teacherAttendanceTarget.ts`·`lib/attendance/attendanceFlushBody.ts`·`lib/db/teacherAttendance.ts`·`components/attendance/TeacherRow.tsx`·`app/actions/teacherAttendance.ts`)은 `member_id` 하나로 단순화하고 관련 테스트 갱신.
 - `lib/db/settings.ts` → departments 기반으로 교체. `lib/db/teachers.ts`, `teacherAttendance.ts`, `statistics.ts`, `weeklyReview.ts`, `classes.ts`: 부서 인자 추가.
-- 학년: `lib/studentAge.ts`(신규, 계산·테스트). `lib/gradeOptions.ts` 삭제(0016 이후), `lib/masterValidation.ts`의 `parseGrade` → `parseBirthDate`·`parseGradeOffset`. `lib/db/students.ts`의 `GRADE_ORDER` 정렬 → `ageRank` 정렬. 학년을 쓰는 곳: `app/actions/students.ts`·`attendance.ts`, `lib/db/weeklyReview.ts`·`statistics.ts`, `lib/weeklyOverview.ts`, `components/attendance/StudentRow.tsx`, `components/student-detail/StudentDetailScreen.tsx`, `components/settings/StudentsTab.tsx`, 통계 엑셀(`lib/xlsx.ts`) — 테스트(`students.test.ts`·`weeklyOverview.test.ts`·`masterValidation.test.ts`) 갱신.
+- 학년: `lib/studentAge.ts`(신규, 계산·테스트). `lib/gradeOptions.ts` 삭제(0016 이후), `lib/masterValidation.ts`의 `parseGrade` → `parseBirthDate`·`parseGradeOffset`. `lib/db/students.ts`의 `GRADE_ORDER` 정렬 → `ageRank` 정렬. 학년을 쓰는 곳: `app/actions/students.ts`·`attendance.ts`, `lib/db/weeklyReview.ts`·`statistics.ts`, `lib/statistics/weeklyOverview.ts`, `components/attendance/StudentRow.tsx`, `components/student-detail/StudentDetailScreen.tsx`, `components/settings/StudentsTab.tsx`, 통계 엑셀(`lib/xlsx.ts`) — 테스트(`students.test.ts`·`weeklyOverview.test.ts`·`masterValidation.test.ts`) 갱신.
 - `app/actions/*`(attendance, classes, settings, students, teachers), 페이지/컴포넌트(`AppHeader`, `TeachersTab`, `AttendanceStatusRow` 등).
-- `supabase/seed.sql`·`lib/seedAccounts.ts`: 부서 2개 이상 + 겸임 교사 1명 + 미배정 사용자 1명 + 사전 등록 교사 1명(시드 계정 이메일과 일치, 첫 로그인 연결 확인용) 포함으로 갱신(권한 검증용, 개발 모드 테스트 로그인 버튼에도 추가).
+- `supabase/seed.sql`·`lib/auth/seedAccounts.ts`: 부서 2개 이상 + 겸임 교사 1명 + 미배정 사용자 1명 + 사전 등록 교사 1명(시드 계정 이메일과 일치, 첫 로그인 연결 확인용) 포함으로 갱신(권한 검증용, 개발 모드 테스트 로그인 버튼에도 추가).
 - `supabase/tests/rls.test.sql`: 아래 "검증"의 역할별 케이스를 pgTAP으로 추가(기존 케이스는 부서 1개 기준으로 유지).
 - `lib/database.types.ts` 재생성.
 

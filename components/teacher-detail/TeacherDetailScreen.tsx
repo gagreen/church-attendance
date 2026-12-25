@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { getTeacherDetail, type TeacherDetailResult } from '@/app/actions/teacherStatistics';
-import { STATUS_STYLE } from '@/components/attendance/AttendanceStatusRow';
+import { STATUS_STYLE } from '@/components/shared/AttendanceStatusRow';
 import { formatDateLabel } from '@/lib/date';
 
 type LoadState = 'loading' | 'ready' | 'error';

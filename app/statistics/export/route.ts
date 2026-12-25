@@ -1,8 +1,8 @@
 import type { NextRequest } from 'next/server';
 import { getAccess } from '@/lib/auth';
 import { getClassStatisticsResult } from '@/lib/db/statistics';
-import { resolveClassDepartment } from '@/lib/permissions';
-import { parseStatisticsParams } from '@/lib/statisticsParams';
+import { resolveClassDepartment } from '@/lib/auth/permissions';
+import { parseStatisticsParams } from '@/lib/statistics/statisticsParams';
 import { AGE_DISPLAY_LABELS } from '@/lib/studentAge';
 import { buildStatisticsWorkbook } from '@/lib/xlsx';
 

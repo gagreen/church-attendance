@@ -1,7 +1,7 @@
 import { getAccess, requireAdmin } from '@/lib/auth';
 import { getChurchAdminData } from '@/app/actions/churchAdmin';
 import { getMasterManagementData } from '@/app/actions/settings';
-import { AppHeader } from '@/components/AppHeader';
+import { AppHeader } from '@/components/layout/AppHeader';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
 
 // 현재 부서 관리자 전용. requireAdmin이 관리자가 아니면 홈으로 돌려보낸다(메뉴에도 관리자에게만 보인다).

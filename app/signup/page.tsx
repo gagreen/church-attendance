@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { getAccess, type Access } from '@/lib/auth';
-import { SignUpForm } from '@/components/AuthForms';
+import { SignUpForm } from '@/components/auth/AuthForms';
 
 export const metadata: Metadata = { title: '가입 · 교회 출석 관리' };
 

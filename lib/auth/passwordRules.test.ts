@@ -7,7 +7,7 @@ import {
   checkNewPassword,
   generateTemporaryPassword,
   parseSignUp,
-} from '@/lib/passwordRules';
+} from '@/lib/auth/passwordRules';
 
 describe('checkNewPassword', () => {
   it('최소 길이·확인 일치를 검사한다', () => {

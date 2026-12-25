@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { completeEmailConfirmation } from '@/lib/auth';
-import { safeNextPath } from '@/lib/redirect';
+import { safeNextPath } from '@/lib/auth/redirect';
 
 // 가입 확인 메일의 링크(?token_hash=...&type=email&next=...). 메일 템플릿이 이 경로를 가리킨다.
 // 링크를 연 기기에서 바로 로그인되고, 이후는 Google 로그인과 같은 절차(계정 등록·사전 등록 연결·차단 확인)다.

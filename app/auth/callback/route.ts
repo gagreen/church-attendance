@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { completeSignIn } from '@/lib/auth';
-import { safeNextPath } from '@/lib/redirect';
+import { safeNextPath } from '@/lib/auth/redirect';
 
 // Google → Supabase → 이 경로로 돌아온다(?code=...). 코드를 세션으로 교환한 뒤 계정을 등록한다.
 export async function GET(request: NextRequest) {

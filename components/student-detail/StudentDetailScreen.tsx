@@ -11,7 +11,7 @@ import {
 } from '@/app/actions/students';
 import { saveAttendanceComment, saveAttendanceStatus, type AttendanceStatus } from '@/app/actions/attendance';
 import { formatDateDotted, formatDateLabel } from '@/lib/date';
-import { AttendanceStatusRow } from '@/components/attendance/AttendanceStatusRow';
+import { AttendanceStatusRow } from '@/components/shared/AttendanceStatusRow';
 
 type LoadState = 'loading' | 'ready' | 'error';
 

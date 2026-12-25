@@ -12,7 +12,7 @@ import {
   type TeacherRole,
 } from '@/lib/db/teachers';
 import { updateDepartmentSettings } from '@/lib/db/settings';
-import { assertClassesInCurrentDepartment } from '@/lib/permissions';
+import { assertClassesInCurrentDepartment } from '@/lib/auth/permissions';
 import {
   isTeacherRole,
   isUuid,

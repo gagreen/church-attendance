@@ -1,5 +1,5 @@
 // 로컬 시드(supabase/seed.sql) 테스트 계정. 개발 모드 /login의 역할 버튼과 Server Action의 허용 목록이 함께 쓴다.
-// 비밀번호는 클라이언트 번들에 들어가지 않도록 여기 두지 않고 lib/auth.ts(서버 전용)에 둔다.
+// 비밀번호는 클라이언트 번들에 들어가지 않도록 여기 두지 않고 lib/auth/index.ts(서버 전용)에 둔다.
 export const SEED_ACCOUNTS = [
   { email: 'admin@example.com', label: '관리자 (교회 관리자 · 청소년부)' },
   { email: 'teacher1@example.com', label: '김교사 (청소년부 1·2반 + 초등부 겸임)' },

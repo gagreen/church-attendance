@@ -10,7 +10,7 @@ import {
   type WeeklyOverviewInitialContext,
 } from '@/app/actions/weeklyReview';
 import { addDays, formatDateDotted, formatDateLabel, formatDateTimeLabel, thisWeekSundayInKST } from '@/lib/date';
-import { ClassPicker } from '@/components/attendance/ClassPicker';
+import { ClassPicker } from '@/components/shared/ClassPicker';
 
 type LoadState = 'loading' | 'ready' | 'error';
 

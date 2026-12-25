@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { setAgeDisplay, setShowLateButton, setTeachersCanViewAll } from '@/app/actions/teachers';
 import type { DepartmentSettings } from '@/app/actions/settings';
 import { AGE_DISPLAY_LABELS, isAgeDisplay } from '@/lib/studentAge';
-import { SectionHeader, Toggle, useDepartmentId } from './ui';
+import { SectionHeader, Toggle, useDepartmentId } from '@/components/shared/ui';
 
 // 각 항목은 토글 즉시 저장한다. 낙관적으로 먼저 바꿔 보여주고, 실패하면 이전 값으로 되돌리며 토스트를 띄운다.
 export function GlobalSettings({

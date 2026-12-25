@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { adjacentSunday, calendarMonthGrid, formatDateLabel, isSunday } from '@/lib/date';
-import { Sheet } from './Sheet';
+import { Sheet } from '@/components/shared/Sheet';
 
 const WEEKDAY_HEADERS = ['일', '월', '화', '수', '목', '금', '토'];
 

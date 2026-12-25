@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import { recentMonths, recentSundays, type DashboardData, type TrendPoint } from '@/lib/dashboard';
+import { recentMonths, recentSundays, type DashboardData, type TrendPoint } from '@/lib/statistics/dashboard';
 import { listClassStats } from '@/lib/db/statistics';
 
 type TrendRow = {

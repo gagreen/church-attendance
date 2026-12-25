@@ -41,8 +41,8 @@
 - 관리자가 이름·이메일로 미리 등록해 둔(사전 등록) 교사는 첫 로그인 때 이메일로 소속이 자동 연결되어 대기 화면 없이 바로 들어간다.
 - 현재 부서는 활성 소속 중 첫 부서(부서 `sort_order` → 이름 순)다. 소속이 없는 교회 관리자는 첫 부서에 관리자로 들어간다. 부서 선택 UI는 아직 없다.
 
-- `proxy.ts`: 세션 쿠키가 없으면 `/login?next=<원래 경로>`로 보낸다(낙관적 체크). 실제 권한 판단은 각 페이지/Server Action 진입부의 `requireTeacher()`([lib/auth.ts](../lib/auth.ts))가 한다.
-- `next` 파라미터는 `safeNextPath()`([lib/redirect.ts](../lib/redirect.ts))로 사이트 내부 경로만 허용한다.
+- `proxy.ts`: 세션 쿠키가 없으면 `/login?next=<원래 경로>`로 보낸다(낙관적 체크). 실제 권한 판단은 각 페이지/Server Action 진입부의 `requireTeacher()`([lib/auth/index.ts](../lib/auth/index.ts))가 한다.
+- `next` 파라미터는 `safeNextPath()`([lib/auth/redirect.ts](../lib/auth/redirect.ts))로 사이트 내부 경로만 허용한다.
 
 ## 1. Google Cloud Console
 
@@ -59,7 +59,7 @@
 1. **Authentication → Providers → Google**: Enable, 위 Client ID / Secret 입력 후 저장.
 2. **Authentication → Providers → Email**
    - [ ] Email provider **켬**, **Confirm email 켬(필수)**. 확인 없이 가입이 열리면 남의 이메일로 가입해 그 이메일의 사전 등록을 가로챌 수 있다 — 확인된 이메일만 연결하는 `register_self`가 마지막 방어선이다.
-   - [ ] 비밀번호 최소 길이 **8**(같은 화면 또는 Authentication → Policies). 앱 검증(`lib/passwordRules.ts`의 `PASSWORD_MIN_LENGTH`)과 같게 둔다.
+   - [ ] 비밀번호 최소 길이 **8**(같은 화면 또는 Authentication → Policies). 앱 검증(`lib/auth/passwordRules.ts`의 `PASSWORD_MIN_LENGTH`)과 같게 둔다.
    - Secure password change는 꺼 둔 기본값을 쓴다(켜면 비밀번호 변경에 최근 로그인 재인증이 필요해 앱 변경 화면이 실패할 수 있다 — 미확인).
    - 로컬(`supabase/config.toml`)은 같은 값(`enable_confirmations = true`, `minimum_password_length = 8`)이다. CLI에서 `[auth.email] enable_signup = false`는 이메일 로그인까지 막는다.
 3. **Authentication → Emails → Templates → Confirm signup**: 링크를 token_hash 방식으로 바꾼다(기본 링크는 PKCE라 가입한 브라우저에서만 열린다). 본문은 [supabase/templates/confirmation.html](../supabase/templates/confirmation.html)과 같게, 제목은 "교회 출석 관리 가입 확인".

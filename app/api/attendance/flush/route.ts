@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getAccess } from '@/lib/auth';
-import { parseAttendanceFlushBody } from '@/lib/attendanceFlushBody';
+import { parseAttendanceFlushBody } from '@/lib/attendance/attendanceFlushBody';
 import { upsertAttendanceBatch } from '@/lib/db/attendance';
 import { upsertTeacherAttendanceBatch } from '@/lib/db/teacherAttendance';
-import { assertTeacherAttendanceTargets, splitRecordedElsewhere, withCurrentClasses } from '@/lib/permissions';
+import { assertTeacherAttendanceTargets, splitRecordedElsewhere, withCurrentClasses } from '@/lib/auth/permissions';
 
 // `navigator.sendBeacon`이 치는 전용 엔드포인트. 탭을 닫거나 다른 곳으로 이동하는 순간에는 Server
 // Action(fetch) 응답을 기다릴 수 없어 신뢰할 수 없다 — sendBeacon은 페이지가 사라져도 브라우저가 전송을

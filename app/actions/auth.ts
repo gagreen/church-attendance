@@ -11,9 +11,9 @@ import {
   type SignUpFailure,
 } from '@/lib/auth';
 import { isValidEmail, normalizeEmail } from '@/lib/masterValidation';
-import { parseSignUp } from '@/lib/passwordRules';
-import { safeNextPath } from '@/lib/redirect';
-import { isSeedAccountEmail } from '@/lib/seedAccounts';
+import { parseSignUp } from '@/lib/auth/passwordRules';
+import { safeNextPath } from '@/lib/auth/redirect';
+import { isSeedAccountEmail } from '@/lib/auth/seedAccounts';
 
 export type SignInState = { error?: string };
 

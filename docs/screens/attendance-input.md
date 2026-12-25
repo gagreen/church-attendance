@@ -150,7 +150,7 @@ closeAttendanceAsAbsent({ date, students, entries: AttendanceBatchEntry[] })  //
 - 각 엔트리가 상태까지 포함한 "전체 값"이라(부분 필드 아님) `lib/db/attendance.ts`의 `upsertAttendanceBatch`는 매번 `status`를 함께 보낸다 — `attendance.status`가 `not null`이라 `ON CONFLICT DO UPDATE`로 끝나는 행이어도 Postgres가 INSERT 쪽 제안 튜플 전체의 not null 제약을 먼저 검증하기 때문에(코멘트만 따로 보내면 실패), 아예 상태를 안 보내는 부분 upsert는 쓰지 않는다. 코멘트는 상태가 있어야만 입력 가능하므로(화면이 보장) 상태가 null인 채로 큐에 들어오는 일이 없다.
 - `upsertAttendanceBatch`도 `upsert(onConflict: 'date,student_id')` 한 번으로 여러 행을 올린다. 이 편집은 명시적 교사 입력이므로 상대가 먼저 쓴 값이 있어도 그대로 덮어쓴다("과거 기록 수정에 잠금 없음, 마지막 저장이 이긴다" 원칙).
 - **감사 필드 보존 규칙은 그대로다**: `recorded_by`/`recorded_at`은 최초 insert 시에만 설정하고, 이후 conflict(update)에서는 DB 트리거(`attendance_set_audit_fields`, 0004 마이그레이션)가 되돌린다. `last_modified_by`/`last_modified_at`만 매번 갱신한다.
-- **sendBeacon 전용 엔드포인트**: `app/api/attendance/flush`(Route Handler). `lib/attendanceFlushBody.ts`가 payload 모양을 검증한다(브라우저가 페이지를 닫는 시점에 보내는 입력이라 Server Action처럼 타입을 신뢰할 수 없음). 인증은 `requireTeacher()`(미인증 시 `redirect()`를 던져 페이지 전용) 대신 `getAccess()`로 직접 판단해 401만 돌려준다 — beacon 응답은 아무도 읽지 않는다.
+- **sendBeacon 전용 엔드포인트**: `app/api/attendance/flush`(Route Handler). `lib/attendance/attendanceFlushBody.ts`가 payload 모양을 검증한다(브라우저가 페이지를 닫는 시점에 보내는 입력이라 Server Action처럼 타입을 신뢰할 수 없음). 인증은 `requireTeacher()`(미인증 시 `redirect()`를 던져 페이지 전용) 대신 `getAccess()`로 직접 판단해 401만 돌려준다 — beacon 응답은 아무도 읽지 않는다.
 - 클라이언트: 낙관적 UI로 먼저 버튼/코멘트를 반영한다. 플러시 실패 시에는 **로컬 값을 롤백하지 않는다** — 반/날짜를 바꾸거나 화면을 벗어나는 순간 되돌리면 교사가 방금 입력한 내용이 사라져 보이므로, 버퍼에 남겨 다음 플러시 때 재시도하고 토스트로만 실패를 알린다. (`출석 종료`의 "미체크 → 결석 자동 채움" 부분은 예외 — 그 부분만 실패 시 롤백한다. 상세는 아래.)
 - 각 행에 저장 대기 상태를 작게 표시한다(`변경됨`, 호박색) — 실시간 저장이 사라졌으므로 "저장 중" 스피너 대신 "아직 서버에 없음"을 알리는 용도. 요약 바에도 `저장 대기 N` 카운트를 보여준다.
 

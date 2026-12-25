@@ -125,19 +125,19 @@ type DashboardData = {
 };
 ```
 
-- 요약 카드의 "지난주 대비"·"지난달 대비"는 `weekly`·`monthly`의 마지막 두 점의 차이이고, 한쪽이 `null`이면 표시하지 않는다. "이번 주 입력"은 `thisWeekByClass`에서 `recordedCount > 0`인 반 수다. 이 계산과 12주·12개월 범위 계산(`sundayOfWeek`·`addDays`·`addMonths` 재사용)은 `lib/dashboard.ts`의 순수 함수로 두고 Vitest를 붙인다.
+- 요약 카드의 "지난주 대비"·"지난달 대비"는 `weekly`·`monthly`의 마지막 두 점의 차이이고, 한쪽이 `null`이면 표시하지 않는다. "이번 주 입력"은 `thisWeekByClass`에서 `recordedCount > 0`인 반 수다. 이 계산과 12주·12개월 범위 계산(`sundayOfWeek`·`addDays`·`addMonths` 재사용)은 `lib/statistics/dashboard.ts`의 순수 함수로 두고 Vitest를 붙인다.
 
 ### 기존 코드 변경
 
 - `app/statistics/page.tsx`: `view`가 `week`·`month`가 아니면 `dashboard`를 연다. 대시보드 데이터는 모든 역할에 대해 서버에서 조회한다.
 - `components/statistics/StatisticsScreen.tsx`: `TABS`에 `대시보드`를 추가한다. URL 동기화(`router.replace`)를 3개 탭으로 확장한다.
 - `components/statistics/DashboardScreen.tsx`(신규): 카드·추세·반별 비교. 막대 컴포넌트는 이 파일 안에 둔다(다른 화면에서 쓰지 않으면 분리하지 않음).
-- `components/AppHeader.tsx`: 통계 화면에서 헤더 폭을 본문과 맞추기 위해 컨테이너 폭을 넓힐 수 있게 한다(예: `wide` prop).
+- `components/layout/AppHeader.tsx`: 통계 화면에서 헤더 폭을 본문과 맞추기 위해 컨테이너 폭을 넓힐 수 있게 한다(예: `wide` prop).
 - `lib/database.types.ts`: 0011 적용 후 재생성.
 
 ## 검증 ([development.md](../development.md#테스트-방법) 기준)
 
-- `npm test`: `lib/dashboard.ts`의 범위 계산(연말을 넘는 12개월, 12주), 대비 계산(`null` 포함) 테스트.
+- `npm test`: `lib/statistics/dashboard.ts`의 범위 계산(연말을 넘는 12개월, 12주), 대비 계산(`null` 포함) 테스트.
 - 로컬 `supabase db reset` 후 시드 계정으로 확인:
   - 관리자: 대시보드 탭이 기본으로 열리고, 반별 비교 수치가 `월별` 탭의 같은 달 값과 일치한다.
   - 교사·목사님: 대시보드 탭이 기본으로 열린다. `teachers_can_view_all`을 끈 부서의 교사는 담당 반만 집계된다.

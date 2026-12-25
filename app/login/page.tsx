@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getAccess, type Access } from '@/lib/auth';
-import { safeNextPath } from '@/lib/redirect';
-import { PasswordLoginForm, ResendConfirmationForm } from '@/components/AuthForms';
-import { DevLoginButtons } from '@/components/DevLoginButtons';
-import { LoginButton } from '@/components/LoginButton';
-import { SignOutButton } from '@/components/SignOutButton';
+import { safeNextPath } from '@/lib/auth/redirect';
+import { PasswordLoginForm, ResendConfirmationForm } from '@/components/auth/AuthForms';
+import { DevLoginButtons } from '@/components/auth/DevLoginButtons';
+import { LoginButton } from '@/components/auth/LoginButton';
+import { SignOutButton } from '@/components/auth/SignOutButton';
 
 export const metadata: Metadata = { title: '로그인 · 교회 출석 관리' };
 

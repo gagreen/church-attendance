@@ -4,8 +4,8 @@ import { requireTeacher } from '@/lib/auth';
 import { currentMonthInKST } from '@/lib/date';
 import { listAccessibleClasses, type ClassOption } from '@/lib/db/classes';
 import { getClassStatisticsResult, type ClassStatisticsResult } from '@/lib/db/statistics';
-import { resolveClassDepartment } from '@/lib/permissions';
-import { parseStatisticsParams } from '@/lib/statisticsParams';
+import { resolveClassDepartment } from '@/lib/auth/permissions';
+import { parseStatisticsParams } from '@/lib/statistics/statisticsParams';
 
 export type {
   ClassStatRow,

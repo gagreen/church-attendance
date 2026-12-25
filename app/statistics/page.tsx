@@ -2,7 +2,7 @@ import { requireTeacher } from '@/lib/auth';
 import { getClassStatistics, getStatisticsInitialContext } from '@/app/actions/statistics';
 import { getTeacherStatistics } from '@/app/actions/teacherStatistics';
 import { getWeeklyOverview, getWeeklyOverviewInitialContext } from '@/app/actions/weeklyReview';
-import { AppHeader } from '@/components/AppHeader';
+import { AppHeader } from '@/components/layout/AppHeader';
 import { StatisticsScreen, type StatisticsView } from '@/components/statistics/StatisticsScreen';
 import { getDashboardData } from '@/app/actions/dashboard';
 

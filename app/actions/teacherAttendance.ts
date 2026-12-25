@@ -2,7 +2,7 @@
 
 import { requireTeacher } from '@/lib/auth';
 import { toFailure, type SaveResult } from '@/lib/actionResult';
-import { assertTeacherAttendanceTargets } from '@/lib/permissions';
+import { assertTeacherAttendanceTargets } from '@/lib/auth/permissions';
 import {
   insertMissingTeacherAttendance,
   listAttendanceTeachers,
