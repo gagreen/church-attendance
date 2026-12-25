@@ -88,7 +88,7 @@ create table students (
   enrolled_date date not null default current_date,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
-  grade text check (grade in ('중1', '중2', '중3', '고1', '고2', '고3')), -- 읽기 전용 폴백, 0014에서 삭제 예정
+  grade text check (grade in ('중1', '중2', '중3', '고1', '고2', '고3')), -- 읽기 전용 폴백, 0016에서 삭제 예정
   birth_date date check (birth_date >= '1900-01-01' and birth_date <= (now() at time zone 'Asia/Seoul')::date),
   grade_offset smallint not null default 0 check (grade_offset between -3 and 3)
 );
@@ -165,7 +165,7 @@ create table class_review_replies (
 - 소속을 비활성화해도 `teacher_classes` 매핑은 남긴다. 비활성 소속은 `dept_role`이 권한을 주지 않으므로 매핑이 남아도 접근할 수 없고, 다시 켜면 담당 반이 그대로 돌아온다. 출석 기록이 있는 소속은 지울 수 없다(`teacher_attendance.member_id` on delete restrict) — 비활성화한다.
 - `departments`의 이름·순서·활성 여부는 교회 관리자만 바꾼다(트리거 `church_admin_only`). 비활성 부서의 소속은 아무 권한도 없고(`dept_role`), 활성 부서 소속이 없으면 배정 대기로 본다. 교회 관리자 권한은 부서 활성 여부와 무관하다. 부서 관리자는 설정 컬럼(`teachers_can_view_all`·`show_late_button`·`age_display`)만 바꾼다.
 - `departments.teachers_can_view_all`: 부서 단위 일괄 스위치(기존 `app_settings`에서 이동). 판단은 RLS(`can_access_class`)가 한 곳에서 한다. 교사별 개별 설정은 두지 않는다.
-- `students.birth_date`·`grade_offset`: 학년·나이는 저장하지 않고 앱(`lib/studentAge.ts`)이 조회 기준일로 계산한다 — 진급은 매년 1월 첫 주일, 학년 = 학년도 − 출생연도 − 6 + `grade_offset`(+1 = 빠른 년생, −1 = 유급·유예). 표시 방식(학년/나이/개월 수)은 부서 `age_display`가 정한다. `birth_date`가 없으면 기존 `grade`로 폴백 표시한다(`grade`는 읽기 전용, 생년월일 입력이 끝나면 `0014`에서 삭제).
+- `students.birth_date`·`grade_offset`: 학년·나이는 저장하지 않고 앱(`lib/studentAge.ts`)이 조회 기준일로 계산한다 — 진급은 매년 1월 첫 주일, 학년 = 학년도 − 출생연도 − 6 + `grade_offset`(+1 = 빠른 년생, −1 = 유급·유예). 표시 방식(학년/나이/개월 수)은 부서 `age_display`가 정한다. `birth_date`가 없으면 기존 `grade`로 폴백 표시한다(`grade`는 읽기 전용, 생년월일 입력이 끝나면 `0016`에서 삭제).
 
 - `attendance` unique `(date, student_id)`: 같은 학생이 같은 날 두 번 기록되는 것을 DB가 막는다. 저장 로직은 "있으면 update, 없으면 insert"가 아니라 `upsert(onConflict: 'date,student_id')`로 짠다 — 두 교사가 동시에 같은 학생·같은 날짜를 저장해도 경합 없이 하나로 수렴한다.
 - `attendance.recorded_by`/`last_modified_by`는 `teachers.id`(uuid, Supabase Auth 사용자 id와 동일)를 참조한다. 화면에 표시할 이름이 필요하면 조인해서 가져온다 — 별도 텍스트 컬럼으로 이름을 중복 저장하지 않는다.
