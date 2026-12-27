@@ -1,6 +1,6 @@
 import type { Department, Teacher, TeacherRole } from '@/lib/auth';
 import { listStudentsRecordedElsewhere } from '@/lib/db/attendance';
-import { listAssignedClassIds, listClassDepartments } from '@/lib/db/classes';
+import { getNewcomerClass, listAssignedClassIds, listClassDepartments } from '@/lib/db/classes';
 import { UserFacingError } from '@/lib/db/errors';
 import { listStudentDepartments } from '@/lib/db/students';
 import { listAttendanceTeachers } from '@/lib/db/teacherAttendance';
@@ -76,7 +76,7 @@ export async function assertTeacherAttendanceTargets(teacher: Teacher, memberIds
 }
 
 // 총평 본문은 관리자·교사만(목사님은 읽기 전용). 교사는 RLS의 can_access_class와 같은 기준으로, 부서 전체보기가
-// 꺼져 있으면 담당 반만 쓸 수 있다.
+// 꺼져 있으면 담당 반과 새가족 반만 쓸 수 있다.
 export async function assertCanWriteReview(teacher: Teacher, classId: string): Promise<void> {
   const departmentId = (await listClassDepartments([classId])).get(classId);
   assertRole(teacher, departmentId, ['admin', 'teacher']);
@@ -84,6 +84,7 @@ export async function assertCanWriteReview(teacher: Teacher, classId: string): P
 
   const department = teacher.memberships.find((m) => m.department.id === departmentId)!.department;
   if (department.teachersCanViewAll) return;
+  if ((await getNewcomerClass(department.id)).id === classId) return;
   if (!(await listAssignedClassIds(teacher.id, department.id)).includes(classId)) {
     throw new UserFacingError(FORBIDDEN_MESSAGE);
   }

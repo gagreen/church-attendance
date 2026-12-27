@@ -229,6 +229,30 @@ export async function deleteStudentNote(noteId: string): Promise<void> {
   if (!data || data.length === 0) throw new Error('student_notes 삭제 실패: 삭제된 행이 없습니다(권한 없음 또는 이미 삭제됨)');
 }
 
+export type NewcomerInput = {
+  departmentId: string;
+  name: string;
+  birthDate: string | null;
+  date: string; // 등록일이자 `출석`으로 기록할 날짜
+  allowDuplicate: boolean;
+};
+
+// 새가족 반에 학생을 등록하고 그 날짜를 출석으로 기록한다(한 트랜잭션). 같은 부서에 같은 이름의 학생이 있고
+// allowDuplicate가 false면 저장하지 않고 'duplicate'를 돌려준다.
+export async function insertNewcomer(input: NewcomerInput): Promise<'added' | 'duplicate'> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase.rpc('add_newcomer', {
+    p_department_id: input.departmentId,
+    p_name: input.name,
+    p_birth_date: input.birthDate as string, // 생성된 타입이 함수 인자의 null 허용을 표현하지 못한다
+    p_date: input.date,
+    p_allow_duplicate: input.allowDuplicate,
+  });
+  if (error) throw new Error(`새가족 추가 실패: ${error.message}`);
+  return data === null ? 'duplicate' : 'added';
+}
+
 // ---------------------------------------------------------------------------------------------
 // 마스터 관리(관리자 전용) — docs/screens/master-management.md
 // ---------------------------------------------------------------------------------------------

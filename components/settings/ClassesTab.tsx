@@ -55,12 +55,14 @@ export function ClassesTab({
                   {c.name}
                   <span className="ml-1.5 text-xs font-normal text-zinc-500">학생 {c.studentCount}명</span>
                 </p>
-                <Toggle
-                  label={`${c.name} 활성`}
-                  checked={c.isActive}
-                  disabled={pending}
-                  onChange={(isActive) => run(() => updateClass({ departmentId, classId: c.id, isActive }))}
-                />
+                {!c.isNewcomer && (
+                  <Toggle
+                    label={`${c.name} 활성`}
+                    checked={c.isActive}
+                    disabled={pending}
+                    onChange={(isActive) => run(() => updateClass({ departmentId, classId: c.id, isActive }))}
+                  />
+                )}
               </div>
               <div className="mt-1 flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-xs text-zinc-500">
@@ -75,7 +77,8 @@ export function ClassesTab({
         </ul>
       )}
       <p className="mt-3 text-xs text-zinc-400">
-        비활성 반은 반 선택에서만 숨겨지고, 소속 학생과 출석 기록은 그대로 유지됩니다.
+        비활성 반은 반 선택에서만 숨겨지고, 소속 학생과 출석 기록은 그대로 유지됩니다. 출석 입력 화면에서 추가한
+        새가족이 들어가는 반은 비활성화할 수 없습니다.
       </p>
 
       {form && (

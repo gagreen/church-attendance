@@ -33,6 +33,7 @@ export type AttendanceViewRow = {
 };
 
 export type AttendanceInitialContext = {
+  departmentId: string; // 이 화면이 보여 주는 부서(쿠키의 현재 부서와 다를 수 있다). 새가족 추가 대상
   classOptions: ClassOption[];
   defaultClassId: string; // 'all' 또는 class id
   defaultDate: string;
@@ -53,6 +54,7 @@ export async function getAttendanceInitialContext(): Promise<AttendanceInitialCo
   }
 
   return {
+    departmentId: teacher.department.id,
     classOptions,
     defaultClassId,
     defaultDate: thisWeekSundayInKST(),

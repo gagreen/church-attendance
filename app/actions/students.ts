@@ -10,6 +10,7 @@ import {
   deleteStudentNote as removeStudentNote,
   findNoteStudentId,
   getStudentProfile,
+  insertNewcomer,
   insertStudents,
   listImportMatches,
   listStudentNotes,
@@ -21,6 +22,7 @@ import {
   assertStudentInCurrentDepartment,
   assertStudentsWritable,
   resolveStudentDepartment,
+  roleInDepartment,
 } from '@/lib/auth/permissions';
 import { isGradeOffset, isUuid, isValidEnrolledDate, normalizeName, parseBirthDate } from '@/lib/masterValidation';
 import {
@@ -40,7 +42,7 @@ import {
   type PlannedRow,
 } from '@/lib/studentImport';
 import { parsePersonalInfo, type StudentPersonalInfo } from '@/lib/studentPersonalInfo';
-import { insertClass, listClassesForAdmin, updateClassRow } from '@/lib/db/classes';
+import { getNewcomerClass, insertClass, listClassesForAdmin, updateClassRow } from '@/lib/db/classes';
 import {
   listAttendanceHistoryForYear,
   listAttendanceYearsForStudent,
@@ -153,11 +155,56 @@ export async function deleteStudentNote(params: DeleteStudentNoteParams): Promis
   }
 }
 
+const BIRTH_DATE_ERROR = '생년월일이 올바르지 않습니다. (오늘 이전 날짜)';
+
+export type AddNewcomerParams = {
+  departmentId: string; // 화면을 렌더할 때의 부서(쿠키의 현재 부서와 다를 수 있다)
+  name: string;
+  birthDate: string | null; // null = 미입력
+  date: string; // 화면에서 고른 날짜 = 등록일 = `출석`으로 기록할 날짜
+  allowDuplicate: boolean; // 같은 이름의 학생이 있어도 추가(사용자 확인 후 재요청)
+};
+
+export type AddNewcomerResult =
+  | { status: 'ok'; className: string } // className = 새가족 반의 실제 이름
+  | { status: 'duplicate' } // 부서에 같은 이름의 학생이 있어 저장하지 않음
+  | { status: 'error'; error: string };
+
+// 출석 입력 화면의 새가족 추가. 부서에 역할이 있으면 누구나(관리자·교사·목사님) 할 수 있다.
+export async function addNewcomer(params: AddNewcomerParams): Promise<AddNewcomerResult> {
+  const teacher = await requireTeacher();
+  if (!isUuid(params.departmentId) || !roleInDepartment(teacher, params.departmentId)) {
+    return { status: 'error', error: '이 부서에 학생을 추가할 권한이 없습니다.' };
+  }
+
+  const name = normalizeName(params.name);
+  if (!name) return { status: 'error', error: '학생 이름을 입력해 주세요. (50자 이내)' };
+  const birthDate = parseBirthDate(params.birthDate, todayInKST());
+  if (!birthDate.ok) return { status: 'error', error: BIRTH_DATE_ERROR };
+  if (!isValidEnrolledDate(params.date)) return { status: 'error', error: '날짜 형식이 올바르지 않습니다.' };
+
+  try {
+    // 저장한 뒤의 조회 실패가 저장 실패로 보이지 않게 반 이름을 먼저 읽는다.
+    const newcomerClass = await getNewcomerClass(params.departmentId);
+    const result = await insertNewcomer({
+      departmentId: params.departmentId,
+      name,
+      birthDate: birthDate.birthDate,
+      date: params.date,
+      allowDuplicate: params.allowDuplicate === true,
+    });
+    if (result === 'duplicate') return { status: 'duplicate' };
+    revalidatePath('/'); // 반 선택의 학생 수
+    return { status: 'ok', className: newcomerClass.name };
+  } catch (e) {
+    return { status: 'error', error: toFailure('새가족 추가 실패', e, '추가에 실패했습니다. 다시 시도해 주세요.').error };
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // 마스터 관리(관리자 전용) — docs/screens/master-management.md
 // ---------------------------------------------------------------------------------------------
 
-const BIRTH_DATE_ERROR = '생년월일이 올바르지 않습니다. (오늘 이전 날짜)';
 const GRADE_OFFSET_ERROR = '학년 보정 값이 올바르지 않습니다.';
 const PERSONAL_INFO_ERROR = '추가 정보 값이 올바르지 않습니다.';
 

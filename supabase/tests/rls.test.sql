@@ -16,7 +16,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(188);
+select plan(216);
 
 -- 픽스처(postgres 권한): 학생 25명 전원의 출석 1건씩, 청소년부 1반·초등부 사랑반 주간 총평 1건씩
 insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
@@ -555,6 +555,10 @@ select ok(
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
 select lives_ok($$ select create_department('영아부') $$, '교회 관리자: 부서 생성 가능(create_department)');
+select is(
+  (select count(*) from classes c join departments d on d.id = c.department_id
+   where d.name = '영아부' and c.is_newcomer and c.name = '새가족' and c.is_active), 1::bigint,
+  'create_department: 새가족 반이 함께 생김');
 select throws_ok(
   $$ insert into departments (name) values ('유치부') $$,
   '42501', null, '교회 관리자: 부서 직접 insert 불가(create_department로만)');
@@ -712,8 +716,137 @@ select is((select is_active from teachers where id = '11111111-1111-1111-1111-11
   '차단된 교회 관리자: 본인 차단 해제 불가');
 select set_config('request.jwt.claims', '', true);
 update teachers set is_active = true, is_church_admin = false where id = '11111111-1111-1111-1111-111111111106';
+delete from classes where department_id in (select id from departments where name in ('영아부2', '유치부'));
 delete from departments where name in ('영아부2', '유치부');
 update departments set show_late_button = true, age_display = 'grade' where name = '초등부';
+
+-- ===== 새가족 반·새가족 추가(add_newcomer) =====
+select set_config('test.youth_newcomer',
+  (select id::text from classes where department_id = current_setting('test.youth_dept')::uuid and is_newcomer), true);
+select set_config('test.elem_newcomer',
+  (select id::text from classes where department_id = '66666666-6666-6666-6666-666666666602' and is_newcomer), true);
+select is(
+  (select count(*) from departments d where (select count(*) from classes c where c.department_id = d.id and c.is_newcomer) <> 1),
+  0::bigint, '새가족 반: 모든 부서에 정확히 1개');
+select throws_ok(
+  format($$ insert into classes (name, department_id, is_newcomer) values ('새가족2', %L, true) $$, current_setting('test.youth_dept')),
+  '23505', null, '새가족 반: 한 부서에 두 번째 지정 거부');
+
+-- 담당 반만 보는 교사(박교사, 5·6반)
+update departments set teachers_can_view_all = false where id = current_setting('test.youth_dept')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111104","role":"authenticated"}', true);
+select set_config('test.newcomer',
+  add_newcomer(current_setting('test.youth_dept')::uuid, '  새얼굴 ', '2012-03-04', '2026-12-20', false)::text, true);
+select results_eq(
+  $$ select name, class_id::text, birth_date, enrolled_date, is_active from students where id = current_setting('test.newcomer')::uuid $$,
+  $$ values ('새얼굴', current_setting('test.youth_newcomer'), date '2012-03-04', date '2026-12-20', true) $$,
+  '새가족 추가(전체 보기 off 교사): 새가족 반 학생으로 등록되고 바로 조회됨');
+select results_eq(
+  $$ select date, class_id::text, status, recorded_by, last_modified_by from attendance
+     where student_id = current_setting('test.newcomer')::uuid $$,
+  $$ values (date '2026-12-20', current_setting('test.youth_newcomer'), '출석', auth.uid(), auth.uid()) $$,
+  '새가족 추가: 그 날짜 출석 1건이 추가한 사람 이름으로 저장됨');
+select results_eq(
+  $$ update attendance set status = '지각', last_modified_by = auth.uid()
+     where student_id = current_setting('test.newcomer')::uuid returning status $$,
+  $$ values ('지각') $$, '새가족 반(전체 보기 off 교사): 출석 수정 가능');
+select lives_ok(
+  $$ insert into class_weekly_reviews (week_start, class_id, body, recorded_by, last_modified_by)
+     values ('2026-12-20', current_setting('test.youth_newcomer')::uuid, '총평', auth.uid(), auth.uid()) $$,
+  '새가족 반(전체 보기 off 교사): 총평 쓰기 가능');
+select is(can_access_class('22222222-2222-2222-2222-222222222201'), false,
+  '새가족 반(전체 보기 off 교사): 담당 밖 일반 반은 여전히 불가');
+select is(can_access_class(current_setting('test.elem_newcomer')::uuid), false,
+  '새가족 반: 다른 부서의 새가족 반은 불가');
+
+-- 교사는 추가만 할 수 있다.
+select is_empty(
+  $$ update students set name = '바꿈' where id = current_setting('test.newcomer')::uuid returning id $$,
+  '새가족 추가(교사): 학생 정보 수정 불가');
+select throws_ok(
+  $$ delete from students where id = current_setting('test.newcomer')::uuid $$,
+  '42501', null, '새가족 추가(교사): 학생 삭제 불가');
+select throws_ok(
+  $$ insert into students (name, class_id) values ('직접', current_setting('test.youth_newcomer')::uuid) $$,
+  '42501', null, '새가족 추가(교사): 학생 직접 insert 불가(함수로만)');
+select throws_ok(
+  $$ select add_newcomer('66666666-6666-6666-6666-666666666602', '침입', null, '2026-12-20', false) $$,
+  '42501', null, '새가족 추가(교사): 다른 부서에는 불가');
+select throws_ok(
+  $$ select add_newcomer(current_setting('test.youth_dept')::uuid, '   ', null, '2026-12-20', false) $$,
+  '22023', null, '새가족 추가: 빈 이름 거부');
+select throws_ok(
+  $$ select add_newcomer(current_setting('test.youth_dept')::uuid, repeat('가', 51), null, '2026-12-20', false) $$,
+  '22023', null, '새가족 추가: 50자 초과 이름 거부');
+
+-- 동명이인: 이 교사에게 보이지 않는 담당 밖 비활성 학생과도 비교한다.
+reset role;
+insert into students (name, class_id, is_active) values ('Same Name', '22222222-2222-2222-2222-222222222201', false);
+set local role authenticated;
+select is(
+  add_newcomer(current_setting('test.youth_dept')::uuid, ' same name', null, '2026-12-20', false), null::uuid,
+  '새가족 추가: 같은 이름(대소문자·공백 무시, 비활성 포함)이 있으면 null');
+reset role;
+select is((select count(*) from students where lower(name) = 'same name'), 1::bigint, '새가족 추가: 중복이면 저장하지 않음');
+set local role authenticated;
+select isnt(
+  add_newcomer(current_setting('test.youth_dept')::uuid, 'same name', null, '2026-12-20', true), null::uuid,
+  '새가족 추가: 확인 후(allow_duplicate)에는 같은 이름도 추가');
+reset role;
+select is((select count(*) from students where lower(name) = 'same name'), 2::bigint, '새가족 추가: 확인 후 추가 반영');
+update departments set teachers_can_view_all = true where id = current_setting('test.youth_dept')::uuid;
+
+-- 다른 역할
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
+select isnt(
+  add_newcomer(current_setting('test.youth_dept')::uuid, '목사님추가', null, '2026-12-20', false), null::uuid,
+  '새가족 추가: 목사님 가능');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select isnt(
+  add_newcomer('66666666-6666-6666-6666-666666666602', '관리자추가', null, '2026-12-20', false), null::uuid,
+  '새가족 추가: 부서 관리자 가능');
+select throws_ok(
+  $$ update classes set is_active = false where id = current_setting('test.elem_newcomer')::uuid $$,
+  'P0001', 'newcomer_class_must_be_active', '새가족 반: 관리자도 비활성화 불가');
+select results_eq(
+  $$ update classes set name = '새친구' where id = current_setting('test.elem_newcomer')::uuid returning name $$,
+  $$ values ('새친구') $$, '새가족 반: 이름 변경은 가능');
+select throws_ok(
+  $$ update classes set is_newcomer = false where id = current_setting('test.elem_newcomer')::uuid $$,
+  '42501', null, '새가족 반: 지정은 앱에서 바꿀 수 없음(컬럼 권한)');
+
+-- 관리자가 정식 반으로 옮겨도 이전 출석은 새가족 반에 남는다.
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+update students set class_id = '22222222-2222-2222-2222-222222222201' where id = current_setting('test.newcomer')::uuid;
+select results_eq(
+  $$ select s.class_id::text, a.class_id::text, a.status from students s join attendance a on a.student_id = s.id
+     where s.id = current_setting('test.newcomer')::uuid $$,
+  $$ values ('22222222-2222-2222-2222-222222222201', current_setting('test.youth_newcomer'), '지각') $$,
+  '새가족 반 이동: 이전 출석은 새가족 반 기록으로 유지');
+
+-- 배정 대기(활성 소속 없음)·차단 계정·anon
+reset role;
+update teacher_departments set is_active = false where teacher_id = '11111111-1111-1111-1111-111111111107';
+select set_config('request.jwt.claims', '', true);
+update teachers set is_active = false where id = '11111111-1111-1111-1111-111111111104';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111107","role":"authenticated"}', true);
+select throws_ok(
+  $$ select add_newcomer('66666666-6666-6666-6666-666666666602', '대기', null, '2026-12-20', false) $$,
+  '42501', null, '새가족 추가: 배정 대기 계정 불가');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111104","role":"authenticated"}', true);
+select throws_ok(
+  $$ select add_newcomer(current_setting('test.youth_dept')::uuid, '차단', null, '2026-12-20', false) $$,
+  '42501', null, '새가족 추가: 차단된 계정 불가');
+reset role;
+select set_config('request.jwt.claims', '', true);
+update teachers set is_active = true where id = '11111111-1111-1111-1111-111111111104';
+update teacher_departments set is_active = true where teacher_id = '11111111-1111-1111-1111-111111111107';
+select ok(
+  not has_function_privilege('anon', 'add_newcomer(uuid, text, date, date, boolean)', 'execute'),
+  '새가족 추가: anon 실행 불가');
 
 -- ===== DB 제약·트리거 =====
 select throws_ok(

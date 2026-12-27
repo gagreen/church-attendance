@@ -53,6 +53,20 @@ export async function listAssignedClassIds(teacherId: string, departmentId: stri
   return (classes ?? []).map((c) => c.id);
 }
 
+// 부서의 새가족 반. 부서마다 항상 하나 있다(이름은 관리자가 바꿀 수 있다).
+export async function getNewcomerClass(departmentId: string): Promise<{ id: string; name: string }> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from('classes')
+    .select('id, name')
+    .eq('department_id', departmentId)
+    .eq('is_newcomer', true)
+    .single();
+  if (error) throw new Error(`새가족 반 조회 실패: ${error.message}`);
+  return data;
+}
+
 // ---------------------------------------------------------------------------------------------
 // 마스터 관리(관리자 전용) — docs/screens/master-management.md
 // ---------------------------------------------------------------------------------------------
@@ -61,6 +75,7 @@ export type ClassAdminRow = {
   id: string;
   name: string;
   isActive: boolean;
+  isNewcomer: boolean; // 부서의 새가족 반(비활성화 불가)
   studentCount: number; // 활성 학생 수
   teachers: { id: string; name: string }[]; // teacher_classes 조인. 이 부서 활성 소속 교사만.
 };
@@ -70,7 +85,7 @@ export async function listClassesForAdmin(departmentId: string): Promise<ClassAd
   const supabase = await createClient();
 
   const [classesRes, studentsRes, mappingsRes, membersRes] = await Promise.all([
-    supabase.from('classes').select('id, name, is_active').eq('department_id', departmentId),
+    supabase.from('classes').select('id, name, is_active, is_newcomer').eq('department_id', departmentId),
     supabase
       .from('students')
       .select('class_id, classes!inner(department_id)')
@@ -110,6 +125,7 @@ export async function listClassesForAdmin(departmentId: string): Promise<ClassAd
       id: c.id,
       name: c.name,
       isActive: c.is_active,
+      isNewcomer: c.is_newcomer,
       studentCount: counts.get(c.id) ?? 0,
       teachers: (teachersByClass.get(c.id) ?? []).sort((a, b) => a.name.localeCompare(b.name, 'ko')),
     }))

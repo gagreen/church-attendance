@@ -202,6 +202,7 @@ export type Database = {
           department_id: string
           id: string
           is_active: boolean
+          is_newcomer: boolean
           name: string
         }
         Insert: {
@@ -209,6 +210,7 @@ export type Database = {
           department_id: string
           id?: string
           is_active?: boolean
+          is_newcomer?: boolean
           name: string
         }
         Update: {
@@ -216,6 +218,7 @@ export type Database = {
           department_id?: string
           id?: string
           is_active?: boolean
+          is_newcomer?: boolean
           name?: string
         }
         Relationships: [
@@ -556,6 +559,16 @@ export type Database = {
           p_email: string
           p_name: string
           p_role: string
+        }
+        Returns: string
+      }
+      add_newcomer: {
+        Args: {
+          p_allow_duplicate: boolean
+          p_birth_date: string
+          p_date: string
+          p_department_id: string
+          p_name: string
         }
         Returns: string
       }

@@ -10,6 +10,7 @@ import {
   type AttendanceStatus,
   type AttendanceViewRow,
 } from '@/app/actions/attendance';
+import { NewcomerSheet } from './NewcomerSheet';
 import { StudentRow } from './StudentRow';
 import { registerAttendanceBeaconFlush, usePendingAttendance } from './usePendingAttendance';
 import { WeeklyReviewPanel } from './WeeklyReviewPanel';
@@ -44,6 +45,7 @@ export function StudentAttendancePanel({
   const [toast, setToast] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [addingNewcomer, setAddingNewcomer] = useState(false);
   const requestId = useRef(0);
 
   // 화면의 rows가 속한 날짜. 새 날짜를 불러오는 동안에는 이전 날짜의 목록이 남아 있어 입력을 막는다.
@@ -247,6 +249,12 @@ export function StudentAttendancePanel({
     }
   }
 
+  function handleNewcomerAdded(className: string) {
+    setAddingNewcomer(false);
+    showToast(`${className} 반에 추가했습니다`);
+    load(classId, date);
+  }
+
   function toggleComment(studentId: string) {
     setCommentOpenIds((current) => {
       const next = new Set(current);
@@ -281,14 +289,24 @@ export function StudentAttendancePanel({
               <span className="text-amber-600 dark:text-amber-400"> · 저장 대기 {pendingCount}</span>
             )}
           </span>
-          <button
-            type="button"
-            onClick={handleCloseAttendance}
-            disabled={closing || stale || loadState !== 'ready' || (!rows.some((r) => r.status === null && !r.recordedInOtherDepartment) && pendingCount === 0)}
-            className="shrink-0 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            {closing ? '처리 중…' : '출석 종료'}
-          </button>
+          <div className="flex shrink-0 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAddingNewcomer(true)}
+              disabled={closing || stale || loadState !== 'ready'}
+              className="shrink-0 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              새가족 추가
+            </button>
+            <button
+              type="button"
+              onClick={handleCloseAttendance}
+              disabled={closing || stale || loadState !== 'ready' || (!rows.some((r) => r.status === null && !r.recordedInOtherDepartment) && pendingCount === 0)}
+              className="shrink-0 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              {closing ? '처리 중…' : '출석 종료'}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -359,6 +377,15 @@ export function StudentAttendancePanel({
           />
         )}
       </div>
+
+      {addingNewcomer && (
+        <NewcomerSheet
+          departmentId={initialContext.departmentId}
+          date={date}
+          onClose={() => setAddingNewcomer(false)}
+          onAdded={handleNewcomerAdded}
+        />
+      )}
 
       {toast && (
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">

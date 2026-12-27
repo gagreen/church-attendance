@@ -116,6 +116,7 @@ type UpdateStudentParams = {
 - 목록(현재 부서 반): 이름, 활성 여부, 소속 학생 수, 담당 교사 목록(`teacher_classes` 조인, 이 부서 활성 소속만).
 - 신규 등록: 이름만 입력 → 현재 부서로 `classes` insert. 반 이름은 부서 안에서만 유일하면 된다. 학생 엑셀 일괄 등록에서도 만들거나 다시 활성화할 수 있다([student-import.md](student-import.md#없는-반-만들기)).
 - 이름 수정, 활성/비활성 토글(soft delete — 기존에 배정된 학생/출석 기록은 그대로 유지되고 반 선택 드롭다운에서만 숨겨짐).
+- `새가족` 반(`classes.is_newcomer`, 부서마다 하나 자동 생성)은 이름만 바꿀 수 있고 비활성화할 수 없다 — 활성 토글을 보여주지 않고 DB 트리거도 막는다.
 
 ### 데이터 계약
 
@@ -157,6 +158,6 @@ type UpdateClassParams = { classId: string; name?: string; isActive?: boolean };
 
 ## 이 화면에서 다루지 않는 것 (범위 밖)
 
-- 교사가 학생/반 마스터 데이터를 직접 등록하는 권한 — [AGENTS.md](../../AGENTS.md) 특이사항에 "미정"으로 남아 있음, 이 화면은 관리자 전용으로만 설계했다. 나중에 교사 권한이 열리면 화면 재검토 필요.
+- 교사·목사님의 학생 등록 — 출석 입력 화면의 [새가족 추가](attendance-input.md#새가족-추가)로만 한다. 이 화면은 관리자 전용이다.
 - 예외 케이스 가드: 부서 관리자는 0명이 되어도 막지 않는다(교회 관리자가 관리할 수 있으므로). 활성 교회 관리자 0명은 DB 트리거(`last_active_church_admin`)가 막는다. 본인 소속을 비활성화/강등할 때는 확인창을 띄운다.
 - 계정 차단(`teachers.is_active`)·교회 관리자 지정·부서 생성은 교회 관리자 `부서` 탭에서 다룬다(설계: [multi-department.md](multi-department.md) "단계별 진행" 3단계 메모). 새 환경의 최초 교회 관리자 지정만 SQL로 한다([auth-setup.md](../auth-setup.md)).
