@@ -5,8 +5,9 @@ import { Sheet } from '@/components/shared/Sheet';
 import { createStudent, updateStudent } from '@/app/actions/students';
 import type { ClassAdminRow, OtherDepartmentClasses, StudentAdminRow } from '@/app/actions/settings';
 import { todayInKST } from '@/lib/date';
-import { ageOf, formatGrade, gradeNumberOf } from '@/lib/studentAge';
+import { AGE_DISPLAY_LABELS, ageOf, cohortOf, formatGrade, gradeNumberOf, type AgeDisplay } from '@/lib/studentAge';
 import { EMPTY_PERSONAL_INFO, PERSONAL_BOOLEAN_FIELDS, PERSONAL_TEXT_FIELDS } from '@/lib/studentPersonalInfo';
+import { useTerms } from '@/components/shared/terms';
 import { StudentImportSheet } from './StudentImportSheet';
 import {
   Field,
@@ -33,15 +34,18 @@ export function StudentsTab({
   students,
   classes,
   otherDepartmentClasses,
+  ageDisplay,
   showToast,
 }: {
   students: StudentAdminRow[];
   classes: ClassAdminRow[];
   otherDepartmentClasses: OtherDepartmentClasses[];
+  ageDisplay: AgeDisplay;
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
   const departmentId = useDepartmentId();
+  const terms = useTerms();
   // 'new' = 새 학생 등록, StudentAdminRow = 수정, null = 닫힘
   const [form, setForm] = useState<'new' | StudentAdminRow | null>(null);
   const [importing, setImporting] = useState(false);
@@ -51,7 +55,7 @@ export function StudentsTab({
   return (
     <>
       <SectionHeader
-        title={`학생 (${students.filter((s) => s.isActive).length}명 활성)`}
+        title={`${terms.student} (${students.filter((s) => s.isActive).length}명 활성)`}
         action={
           <div className="flex flex-wrap justify-end gap-2">
             <a href="/settings/student-import-template" className={secondaryButtonClass}>
@@ -62,21 +66,21 @@ export function StudentsTab({
             </button>
             <button
               type="button"
-              onClick={() => (noActiveClass ? showToast('먼저 반 탭에서 반을 등록해 주세요.') : setForm('new'))}
+              onClick={() => (noActiveClass ? showToast(`먼저 ${terms.class} 탭에서 ${terms.class}을 등록해 주세요.`) : setForm('new'))}
               className={secondaryButtonClass}
             >
-              + 새 학생 등록
+              + 새 {terms.student} 등록
             </button>
           </div>
         }
       />
       {missingBirthDate > 0 && (
         <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
-          생년월일 미입력 활성 학생 {missingBirthDate}명 — 수정에서 생년월일을 입력해 주세요.
+          생년월일 미입력 활성 {terms.student} {missingBirthDate}명 — 수정에서 생년월일을 입력해 주세요.
         </p>
       )}
       {students.length === 0 ? (
-        <p className="py-6 text-center text-sm text-zinc-400">등록된 학생이 없습니다.</p>
+        <p className="py-6 text-center text-sm text-zinc-400">등록된 {terms.student}이 없습니다.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {students.map((s) => (
@@ -92,7 +96,7 @@ export function StudentsTab({
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">{s.name}</p>
                   <p className="truncate text-xs text-zinc-500">
-                    {s.className} · {s.gradeLabel ?? '학년 미지정'} · 등록 {s.enrolledDate}
+                    {s.className} · {s.gradeLabel ?? `${AGE_DISPLAY_LABELS[ageDisplay]} 미지정`} · 등록 {s.enrolledDate}
                   </p>
                   {!s.birthDate && <p className="text-xs text-amber-600 dark:text-amber-400">생년월일 미입력</p>}
                 </div>
@@ -120,6 +124,7 @@ export function StudentsTab({
           target={form === 'new' ? null : form}
           classes={classes}
           otherDepartmentClasses={otherDepartmentClasses}
+          ageDisplay={ageDisplay}
           onClose={() => setForm(null)}
           showToast={showToast}
         />
@@ -132,17 +137,20 @@ function StudentFormSheet({
   target,
   classes,
   otherDepartmentClasses,
+  ageDisplay,
   onClose,
   showToast,
 }: {
   target: StudentAdminRow | null;
   classes: ClassAdminRow[];
   otherDepartmentClasses: OtherDepartmentClasses[];
+  ageDisplay: AgeDisplay;
   onClose: () => void;
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
   const departmentId = useDepartmentId();
+  const terms = useTerms();
   const activeClasses = classes.filter((c) => c.isActive);
   const [name, setName] = useState(target?.name ?? '');
   const [classId, setClassId] = useState(target?.classId ?? activeClasses[0]?.id ?? '');
@@ -197,7 +205,7 @@ function StudentFormSheet({
   }
 
   return (
-    <Sheet open onClose={onClose} title={target ? '학생 수정' : '새 학생 등록'}>
+    <Sheet open onClose={onClose} title={target ? `${terms.student} 수정` : `새 ${terms.student} 등록`}>
       <form onSubmit={submit} className="flex flex-col gap-3">
         <Field label="이름">
           <input
@@ -209,7 +217,7 @@ function StudentFormSheet({
             className={inputClass}
           />
         </Field>
-        <Field label="반">
+        <Field label={terms.class}>
           <select value={classId} onChange={(e) => setClassId(e.target.value)} className={inputClass}>
             {classOptions.map((c) => (
               <option key={c.id} value={c.id}>
@@ -230,9 +238,9 @@ function StudentFormSheet({
         </Field>
         {target && classId !== target.classId && (
           <p className="-mt-1 text-xs text-zinc-500">
-            반을 옮겨도 과거 출석 기록은 그 당시 반 기준으로 그대로 남습니다.
+            {terms.class}을 옮겨도 과거 출석 기록은 그 당시 {terms.class} 기준으로 그대로 남습니다.
             {movingDepartment &&
-              ` 다른 부서(${movingDepartment.departmentName})로 옮기면 이 부서 목록에서 빠지고, 학생 메모는 학생과 함께 옮겨집니다.`}
+              ` 다른 부서(${movingDepartment.departmentName})로 옮기면 이 부서 목록에서 빠지고, ${terms.student} 메모는 ${terms.student}과 함께 옮겨집니다.`}
           </p>
         )}
         <Field label="생년월일">
@@ -255,10 +263,12 @@ function StudentFormSheet({
         </Field>
         <p className="-mt-1 text-xs text-zinc-500">
           {birthDate
-            ? `오늘 기준 ${formatGrade(gradeNumberOf(birthDate, gradeOffset, today))} · ${ageOf(birthDate, today)}세 (매년 1월 첫 주일 진급)`
+            ? ageDisplay === 'cohort'
+              ? `${cohortOf(birthDate, gradeOffset)}기 (출생연도와 학년 보정으로 계산)`
+              : `오늘 기준 ${formatGrade(gradeNumberOf(birthDate, gradeOffset, today))} · ${ageOf(birthDate, today)}세 (매년 1월 첫 주일 진급)`
             : target && !target.birthDate && target.gradeLabel
               ? `생년월일 미입력 — 기존 학년(${target.gradeLabel})으로 표시됩니다.`
-              : '생년월일을 입력하면 학년·나이가 자동으로 계산됩니다.'}
+              : `생년월일을 입력하면 ${ageDisplay === 'cohort' ? '기수가' : '학년·나이가'} 자동으로 계산됩니다.`}
         </p>
         {!target && (
           <Field label="등록일">
@@ -271,7 +281,7 @@ function StudentFormSheet({
           </Field>
         )}
         {PERSONAL_TEXT_FIELDS.map(({ key, label }) => (
-          <Field key={key} label={label}>
+          <Field key={key} label={label.replace('학생', terms.student)}>
             <input
               type={key === 'phone' || key === 'guardianPhone' ? 'tel' : 'text'}
               value={personalInfo[key] ?? ''}

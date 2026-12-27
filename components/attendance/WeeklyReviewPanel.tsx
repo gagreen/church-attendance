@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getClassReview, saveClassReview, type ClassReview } from '@/app/actions/weeklyReview';
+import { useTerms } from '@/components/shared/terms';
 import { formatDateLabel, formatDateTimeLabel, sundayOfWeek } from '@/lib/date';
 
 const REVIEW_DEBOUNCE_MS = 800;
@@ -23,6 +24,7 @@ export function WeeklyReviewPanel({
   date: string;
   readOnly: boolean;
 }) {
+  const terms = useTerms();
   const [review, setReview] = useState<ClassReview | null>(null);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [draft, setDraft] = useState('');
@@ -137,7 +139,7 @@ export function WeeklyReviewPanel({
                 maxLength={BODY_MAX_LENGTH}
                 onChange={(e) => scheduleCommit(e.target.value)}
                 onBlur={(e) => commitNow(e.target.value)}
-                placeholder="공과 / 반모임 / 기도제목"
+                placeholder={`공과 / ${terms.class}모임 / 기도제목`}
                 rows={4}
                 className="mt-2 w-full resize-y rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
               />

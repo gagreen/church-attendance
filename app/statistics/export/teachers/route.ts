@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import { getAccess } from '@/lib/auth';
 import { isValidMonth } from '@/lib/date';
 import { getTeacherStatisticsResult } from '@/lib/db/teacherStatistics';
+import { TERMS } from '@/lib/terms';
 import { buildTeacherStatisticsWorkbook } from '@/lib/xlsx';
 
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -21,7 +22,11 @@ export async function GET(request: NextRequest) {
   if (!month || !isValidMonth(month)) return errorResponse('잘못된 통계 조회 조건입니다.', 400);
 
   try {
-    const body = await buildTeacherStatisticsWorkbook(await getTeacherStatisticsResult(month, access.teacher.department.id));
+    const { department } = access.teacher;
+    const body = await buildTeacherStatisticsWorkbook(
+      await getTeacherStatisticsResult(month, department.id),
+      TERMS[department.termPreset]
+    );
 
     return new Response(body, {
       headers: {

@@ -71,6 +71,32 @@ describe('studentAge — 생년월일 없음', () => {
   });
 });
 
+describe('studentAge — 기수', () => {
+  const label = (birthDate: string, offset = 0, date = '2026-12-13') => studentAge(input(birthDate, offset), 'cohort', date).label;
+
+  it('출생연도 - 1947 - 학년 보정', () => {
+    expect(label('2002-06-01')).toBe('55기');
+    expect(label('2003-06-01')).toBe('56기');
+    expect(label('2003-02-01', 1)).toBe('55기'); // 빠른 2003년생
+    expect(label('2003-06-01', -1)).toBe('57기');
+  });
+
+  it('조회 날짜와 무관하다', () => {
+    expect(label('2002-06-01', 0, '2020-01-01')).toBe('55기');
+    expect(label('2002-06-01', 0, '2030-12-31')).toBe('55기');
+  });
+
+  it('선배(작은 기수)가 위로 정렬된다', () => {
+    const rank = (birthDate: string) => studentAge(input(birthDate), 'cohort', '2026-12-13').rank!;
+    expect(rank('2002-06-01')).toBeGreaterThan(rank('2003-06-01'));
+  });
+
+  it('생년월일이 없으면 기존 학년을 보이고 맨 아래로 정렬한다', () => {
+    expect(studentAge(input(null, 0, '고3'), 'cohort', '2026-12-13')).toEqual({ label: '고3', rank: null });
+    expect(studentAge(input(null), 'cohort', '2026-12-13')).toEqual({ label: null, rank: null });
+  });
+});
+
 describe('monthsOld', () => {
   it('생일 전날은 1개월 덜, 당일부터 채운다', () => {
     expect(monthsOld('2025-03-15', '2026-03-14')).toBe(11);

@@ -4,6 +4,7 @@ import { isValidDate } from '@/lib/date';
 import { listAttendanceForExport } from '@/lib/db/attendanceExport';
 import { resolveClassDepartment } from '@/lib/auth/permissions';
 import { parseStatisticsParams } from '@/lib/statistics/statisticsParams';
+import { TERMS } from '@/lib/terms';
 import { buildAttendanceWorkbook } from '@/lib/xlsx';
 
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -34,7 +35,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const body = await buildAttendanceWorkbook(
-      await listAttendanceForExport(params.classId, params.month, department.id)
+      await listAttendanceForExport(params.classId, params.month, department.id),
+      TERMS[department.termPreset]
     );
 
     return new Response(body, {

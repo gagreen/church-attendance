@@ -1,11 +1,16 @@
-// 학생 학년·나이·개월 수 계산. DB에는 생년월일과 학년 보정(grade_offset)만 있고, 표시값은 조회 기준일로
+// 학생 학년·나이·개월 수·기수 계산. DB에는 생년월일과 학년 보정(grade_offset)만 있고, 표시값은 조회 기준일로
 // 여기서 계산한다(작년 기록은 그 당시 학년으로 보여야 하므로 기준일을 오늘로 고정하지 않는다).
 // 서버 의존이 없어 클라이언트 컴포넌트(입력 미리보기)에서도 import한다.
 
-export type AgeDisplay = 'grade' | 'age' | 'months';
+export type AgeDisplay = 'grade' | 'age' | 'months' | 'cohort';
 
 // 부서 설정 선택지·표의 열 이름에 쓰는 표시 방식 이름.
-export const AGE_DISPLAY_LABELS: Record<AgeDisplay, string> = { grade: '학년', age: '나이', months: '개월 수' };
+export const AGE_DISPLAY_LABELS: Record<AgeDisplay, string> = {
+  grade: '학년',
+  age: '나이',
+  months: '개월 수',
+  cohort: '기수',
+};
 
 export function isAgeDisplay(value: unknown): value is AgeDisplay {
   return typeof value === 'string' && Object.hasOwn(AGE_DISPLAY_LABELS, value);
@@ -67,6 +72,11 @@ export function monthsOld(birthDate: string, date: string): number {
   return Math.max(0, months);
 }
 
+// 청년부 기수. 1948년생이 1기다. 날짜와 무관하고, 학년 보정 +1(빠른 년생)은 한 기수 위(숫자는 1 작다)다.
+export function cohortOf(birthDate: string, gradeOffset: number): number {
+  return parts(birthDate)[0] - 1947 - gradeOffset;
+}
+
 export function studentAge(input: StudentAgeInput, mode: AgeDisplay, date: string): StudentAge {
   if (input.birthDate) {
     if (mode === 'age') {
@@ -77,13 +87,17 @@ export function studentAge(input: StudentAgeInput, mode: AgeDisplay, date: strin
       const months = monthsOld(input.birthDate, date);
       return { label: `${months}개월`, rank: months };
     }
+    if (mode === 'cohort') {
+      const cohort = cohortOf(input.birthDate, input.gradeOffset);
+      return { label: `${cohort}기`, rank: -cohort }; // 숫자가 작은 선배가 위
+    }
     const grade = gradeNumberOf(input.birthDate, input.gradeOffset, date);
     return { label: formatGrade(grade), rank: grade };
   }
 
   const legacy = input.legacyGrade ? LEGACY_GRADE_NUMBER[input.legacyGrade] : undefined;
   if (input.legacyGrade && legacy !== undefined) {
-    // 폴백 학년은 학년 번호라 나이 모드에서는 나이 축으로 옮겨 정렬하고, 개월 수 모드에서는 정렬하지 않는다.
+    // 폴백 학년은 학년 번호라 나이 모드에서는 나이 축으로 옮겨 정렬하고, 개월 수·기수 모드에서는 정렬하지 않는다.
     return { label: input.legacyGrade, rank: mode === 'grade' ? legacy : mode === 'age' ? legacy + 6 : null };
   }
   return { label: null, rank: null };

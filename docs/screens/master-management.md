@@ -43,6 +43,15 @@
 - **비밀번호 재설정** 버튼: 계정이 연결된 행 중 `can_reset_password`가 true인 행에만 보인다(대상이 교회 관리자·관리자 소속이 아니고 활성 소속 전부가 내가 관리하는 부서일 때). 확인창 → 임시 비밀번호(10자)를 시트에 한 번만 보여주고 복사 버튼을 둔다. 대상은 다음 로그인 때 새 비밀번호로 바꿔야 한다. 교회 관리자는 `부서` 탭 계정 목록에서 같은 버튼을 쓴다 — 규칙: [auth-setup.md](../auth-setup.md).
 - **로그인 전(사전 등록) 행**: 점선 테두리 + `로그인 전` 칩. 수정에서 이름·이메일만 바꾸고(역할은 teacher 고정, 담당 반 지정 불가), 출석 기록이 없을 때만 삭제할 수 있다(있으면 비활성화 안내).
 
+### 청년 명단 연결 (청년형 부서)
+
+화면 용어가 청년형(`term_preset = 'youth'`)인 부서에서만 수정 시트에 `청년 명단 연결`이 보인다. 로그인한 소속만 연결할 수 있다(로그인 전 행의 수정 시트에는 없다).
+
+- 이 부서의 활성 청년 중 다른 소속에 연결되지 않은 사람을 고른다. 저장하면 `teacher_departments.student_id`가 바뀐다.
+- 역할이 리더(`teacher`)면 담당 목장은 고르지 않고 연결한 청년의 목장 하나로 정해진다. 청년만 다른 목장으로 옮겨 어긋났으면 시트를 열어 다시 저장해 맞춘다.
+- 비활성 리더도 연결할 수 있다. 연결만 저장되고 담당 목장은 활성화할 때 연결한 청년의 목장으로 바뀐다.
+- 연결을 해제하면 담당 목장은 그대로 남고 다시 직접 고를 수 있다.
+
 ### 교사 등록 — 사전 등록 방식 (`add_department_member`)
 
 - 폼: 이름 + 구글 이메일(선택) + 역할.
@@ -68,12 +77,15 @@ type UpdateMemberParams = {
   isActive?: boolean;
   role?: "admin" | "teacher" | "pastor";
   classIds?: string[];
+  studentId?: string | null; // 연결할 청년. 활성 teacher면 담당 반도 그 청년의 반이 된다. null = 연결 해제
 };
 type UpdatePendingMemberParams = { memberId: string; name: string; email: string };
 type DeletePendingMemberParams = { memberId: string }; // removePendingMember
 type LinkPendingMemberParams = { memberId: string; userId: string }; // linkMember
 type SetTeachersCanViewAllParams = { value: boolean };
 type SetShowLateButtonParams = { value: boolean };
+type SetShowTeacherAttendanceParams = { value: boolean };
+type SetTermPresetParams = { value: "school" | "youth" };
 ```
 
 ## 학생 탭
@@ -124,7 +136,18 @@ type UpdateStudentParams = {
 ```ts
 type CreateClassParams = { name: string };
 type UpdateClassParams = { classId: string; name?: string; isActive?: boolean };
+type ReorganizeClassesParams = { groups: { name: string; studentIds: string[] }[] };
 ```
+
+### 목장 재편성
+
+청년형 부서의 `목장` 탭에만 `목장 재편성` 버튼이 보인다([components/settings/ReorganizeSheet.tsx](../../components/settings/ReorganizeSheet.tsx)).
+
+- 새 목장 이름 칸은 지금 활성 목장 수만큼 열어 두고 추가·빼기를 할 수 있다. 활성 청년마다 새 목장을 고른다. 이름이 비었거나 배정하지 않은 청년이 있으면 저장할 수 없다.
+- 새가족 반은 재편성 대상이 아니다. 그대로 활성으로 남고, 그 반 청년은 새 목장으로 옮기거나 `그대로 두기`를 고른다.
+- 청년 명단과 연결되지 않은 활성 리더가 있으면 이름을 경고로 보여 준다(재편성해도 담당 목장이 바뀌지 않는다).
+- 저장 전에 확인창을 띄운다. 저장은 DB 함수 `reorganize_classes`가 한 트랜잭션으로 처리하고, 실패하면 바뀐 것 없이 에러를 보여 주며 입력을 유지한다. 입력이 있는 채로 닫으려 하면 확인창을 띄운다.
+- 결과: 새 목장 생성, 청년 이동, 옛 목장 비활성화, 연결된 리더의 담당 목장 교체. 과거 출석은 당시 목장에 남는다.
 
 ## 부서 설정
 
@@ -134,7 +157,9 @@ type UpdateClassParams = { classId: string; name?: string; isActive?: boolean };
 | --- | --- | --- | --- |
 | 교사 전체보기 허용 | `teachers_can_view_all` | 켜짐 | 끄면 이 부서 교사는 `teacher_classes`에 매핑된 담당 반만 조회·수정 |
 | 지각 버튼 표시 | `show_late_button` (신규) | 켜짐 | 끄면 출석 입력·학생 상세의 상태 버튼에서 `지각`이 렌더링되지 않음 |
-| 학생 표시 | `age_display` | 학년 | 학년(`grade`)/나이(`age`)/개월 수(`months`) 중 선택(드롭다운, 즉시 저장). 출석 입력·학생 상세·월별 통계·통계 엑셀(학생별 시트의 열 이름과 값)·학생 탭 목록의 표시와 정렬이 이 값을 따른다. 다른 부서에는 영향이 없다 |
+| 교사 출석 탭 표시 | `show_teacher_attendance` | 켜짐 | 끄면 출석 입력·통계 화면의 `교사` 탭이 사라진다. 표시만 제어하며 기록과 권한은 그대로다 |
+| 화면 용어 | `term_preset` | 반·교사·학생 | `목장 · 리더 · 청년`을 고르면 이 부서 화면·안내 문구·엑셀의 단어가 바뀌고, 청년 명단 연결과 목장 재편성이 보인다 |
+| 학생 표시 | `age_display` | 학년 | 학년(`grade`)/나이(`age`)/개월 수(`months`)/기수(`cohort`) 중 선택(드롭다운, 즉시 저장). 출석 입력·학생 상세·월별 통계·통계 엑셀(학생별 시트의 열 이름과 값)·학생 탭 목록의 표시와 정렬이 이 값을 따른다. 다른 부서에는 영향이 없다 |
 
 ### 지각 버튼 표시 (`show_late_button`)
 

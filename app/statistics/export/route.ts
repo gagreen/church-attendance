@@ -4,6 +4,7 @@ import { getClassStatisticsResult } from '@/lib/db/statistics';
 import { resolveClassDepartment } from '@/lib/auth/permissions';
 import { parseStatisticsParams } from '@/lib/statistics/statisticsParams';
 import { AGE_DISPLAY_LABELS } from '@/lib/studentAge';
+import { TERMS } from '@/lib/terms';
 import { buildStatisticsWorkbook } from '@/lib/xlsx';
 
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -41,6 +42,7 @@ export async function GET(request: NextRequest) {
       month: params.month,
       selectedClassName,
       ageHeader: AGE_DISPLAY_LABELS[department.ageDisplay],
+      terms: TERMS[department.termPreset],
     });
 
     const filename = `attendance-statistics-${params.month}.xlsx`;

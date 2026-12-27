@@ -10,6 +10,7 @@ import {
 } from '@/app/actions/statistics';
 import { addMonths, formatMonthLabel } from '@/lib/date';
 import { ClassPicker } from '@/components/shared/ClassPicker';
+import { useTerms } from '@/components/shared/terms';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -35,6 +36,7 @@ export function MonthlyStatisticsScreen({
   initialResult: ClassStatisticsResult;
 }) {
   const currentMonth = initialContext.defaultMonth;
+  const terms = useTerms();
   const [classId, setClassId] = useState('all');
   const [month, setMonth] = useState(currentMonth);
   const [result, setResult] = useState(initialResult);
@@ -147,10 +149,10 @@ export function MonthlyStatisticsScreen({
           {classId === 'all' && (
             <section aria-labelledby="class-summary">
               <h2 id="class-summary" className="mb-2 text-sm font-semibold text-zinc-500">
-                반별 요약
+                {terms.class}별 요약
               </h2>
               {result.classes.length === 0 ? (
-                <p className="py-6 text-center text-sm text-zinc-400">조회할 수 있는 반이 없습니다.</p>
+                <p className="py-6 text-center text-sm text-zinc-400">조회할 수 있는 {terms.class}이 없습니다.</p>
               ) : (
                 <ul className="flex flex-col gap-2">
                   {result.classes.map((c) => {
@@ -191,10 +193,10 @@ export function MonthlyStatisticsScreen({
           {result.students && (
             <section aria-labelledby="student-detail" className={classId === 'all' ? 'mt-5' : ''}>
               <h2 id="student-detail" className="mb-2 text-sm font-semibold text-zinc-500">
-                학생별 상세{selectedClass ? ` — ${selectedClass.className}` : ''}
+                {terms.student}별 상세{selectedClass ? ` — ${selectedClass.className}` : ''}
               </h2>
               {result.students.length === 0 ? (
-                <p className="py-6 text-center text-sm text-zinc-400">학생이 없습니다.</p>
+                <p className="py-6 text-center text-sm text-zinc-400">{terms.student}이 없습니다.</p>
               ) : (
                 <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
                   {result.students.map((s) => (
@@ -227,7 +229,7 @@ export function MonthlyStatisticsScreen({
               onClick={() => changeClass('all')}
               className="mt-5 w-full rounded-xl border border-dashed border-zinc-300 p-3 text-center text-sm font-medium text-zinc-500 transition hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
             >
-              다른 반 보기
+              다른 {terms.class} 보기
             </button>
           )}
         </div>

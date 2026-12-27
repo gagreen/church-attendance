@@ -5,14 +5,10 @@ import type { AttendanceInitialContext } from '@/app/actions/attendance';
 import { loadStoredContext, saveStoredContext, type AttendanceTab } from '@/lib/attendance/attendanceStorage';
 import { isSameSundayWeek } from '@/lib/date';
 import { ClassPicker } from '@/components/shared/ClassPicker';
+import { useTerms } from '@/components/shared/terms';
 import { DatePicker } from './DatePicker';
 import { StudentAttendancePanel } from './StudentAttendancePanel';
 import { TeacherAttendancePanel } from './TeacherAttendancePanel';
-
-const TABS: { value: AttendanceTab; label: string }[] = [
-  { value: 'student', label: '학생' },
-  { value: 'teacher', label: '교사' },
-];
 
 // 출석 입력 화면 셸: 탭(학생 | 교사)·날짜·반 선택을 갖고 탭별 패널을 그린다. 날짜는 두 탭이 공유하고,
 // 반 선택은 학생 탭에서만 쓴다(교사 탭에서는 숨기고 학생 탭으로 돌아오면 그대로 복원된다).
@@ -23,7 +19,15 @@ export function AttendanceScreen({
   initialContext: AttendanceInitialContext;
   reviewReadOnly: boolean; // 목사님은 출석은 입력하지만 반별 총평 본문은 읽기만 한다.
 }) {
-  const [tab, setTab] = useState<AttendanceTab>('student');
+  const terms = useTerms();
+  const { showTeacherAttendance } = initialContext;
+  const [selectedTab, setTab] = useState<AttendanceTab>('student');
+  // 교사 탭을 쓰지 않는 부서에서는 다른 부서에서 고른(localStorage에 남은) 교사 탭을 무시한다.
+  const tab = showTeacherAttendance ? selectedTab : 'student';
+  const tabs: { value: AttendanceTab; label: string }[] = [
+    { value: 'student', label: terms.student },
+    ...(showTeacherAttendance ? [{ value: 'teacher' as const, label: terms.teacher }] : []),
+  ];
   const [classId, setClassId] = useState(initialContext.defaultClassId);
   const [date, setDate] = useState(initialContext.defaultDate);
   const hydrated = useRef(false);
@@ -56,7 +60,7 @@ export function AttendanceScreen({
   const header = (
     <>
       <div className="mx-auto flex w-full max-w-3xl gap-1 px-4 pt-2" role="tablist" aria-label="출석 대상">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.value}
             type="button"

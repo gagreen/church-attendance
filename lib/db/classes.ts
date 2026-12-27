@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import type { TablesUpdate } from '@/lib/database.types';
 import { UserFacingError, assertAffected, isUniqueViolation, mentionsConstraint } from '@/lib/db/errors';
+import { TERMS, type Terms } from '@/lib/terms';
 
 export type ClassOption = { id: string; name: string; studentCount: number };
 
@@ -61,6 +62,7 @@ export type ClassAdminRow = {
   id: string;
   name: string;
   isActive: boolean;
+  isNewcomer: boolean; // 부서의 새가족 반(재편성 대상이 아님)
   studentCount: number; // 활성 학생 수
   teachers: { id: string; name: string }[]; // teacher_classes 조인. 이 부서 활성 소속 교사만.
 };
@@ -70,7 +72,8 @@ export async function listClassesForAdmin(departmentId: string): Promise<ClassAd
   const supabase = await createClient();
 
   const [classesRes, studentsRes, mappingsRes, membersRes] = await Promise.all([
-    supabase.from('classes').select('id, name, is_active').eq('department_id', departmentId),
+    // is_newcomer는 아직 없는 스키마도 있어 이름으로 고르지 않는다(없는 컬럼을 고르면 조회가 실패한다).
+    supabase.from('classes').select('*').eq('department_id', departmentId),
     supabase
       .from('students')
       .select('class_id, classes!inner(department_id)')
@@ -110,6 +113,7 @@ export async function listClassesForAdmin(departmentId: string): Promise<ClassAd
       id: c.id,
       name: c.name,
       isActive: c.is_active,
+      isNewcomer: 'is_newcomer' in c && c.is_newcomer === true,
       studentCount: counts.get(c.id) ?? 0,
       teachers: (teachersByClass.get(c.id) ?? []).sort((a, b) => a.name.localeCompare(b.name, 'ko')),
     }))
@@ -119,9 +123,9 @@ export async function listClassesForAdmin(departmentId: string): Promise<ClassAd
     );
 }
 
-function duplicateClassNameError(error: { code?: string; message: string; details?: string | null }) {
+function duplicateClassNameError(error: { code?: string; message: string; details?: string | null }, terms: Terms) {
   return isUniqueViolation(error) && mentionsConstraint(error, 'classes_name_key')
-    ? new UserFacingError('이 부서에 같은 이름의 반이 이미 있습니다.')
+    ? new UserFacingError(`이 부서에 같은 이름의 ${terms.class}이 이미 있습니다.`)
     : null;
 }
 
@@ -137,18 +141,21 @@ export async function listClassDepartments(classIds: string[]): Promise<Map<stri
 }
 
 // 반환: 만든 반의 id
-export async function insertClass(name: string, departmentId: string): Promise<string> {
+export async function insertClass(name: string, departmentId: string, terms: Terms = TERMS.school): Promise<string> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('classes')
     .insert({ name, department_id: departmentId })
     .select('id')
     .single();
-  if (error) throw duplicateClassNameError(error) ?? new Error(`classes 저장 실패: ${error.message}`);
+  if (error) throw duplicateClassNameError(error, terms) ?? new Error(`classes 저장 실패: ${error.message}`);
   return data.id;
 }
 
-export async function updateClassRow(params: { classId: string; name?: string; isActive?: boolean }): Promise<void> {
+export async function updateClassRow(
+  params: { classId: string; name?: string; isActive?: boolean },
+  terms: Terms = TERMS.school
+): Promise<void> {
   const supabase = await createClient();
 
   const update: TablesUpdate<'classes'> = {};
@@ -156,6 +163,26 @@ export async function updateClassRow(params: { classId: string; name?: string; i
   if (params.isActive !== undefined) update.is_active = params.isActive;
 
   const { data, error } = await supabase.from('classes').update(update).eq('id', params.classId).select('id');
-  if (error) throw duplicateClassNameError(error) ?? new Error(`classes 수정 실패: ${error.message}`);
+  if (error) throw duplicateClassNameError(error, terms) ?? new Error(`classes 수정 실패: ${error.message}`);
   assertAffected(data, 'classes 수정');
+}
+
+export type ReorganizeGroup = { name: string; studentIds: string[] };
+
+// 새 반을 만들어 학생을 옮기고 옛 반을 비활성화한다. 리더 담당 반 교체까지 DB 함수가 한 트랜잭션으로 처리한다.
+export async function reorganizeClassRows(departmentId: string, groups: ReorganizeGroup[], terms: Terms): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('reorganize_classes', {
+    p_department_id: departmentId,
+    p_groups: groups.map((g) => ({ name: g.name, student_ids: g.studentIds })),
+  });
+  if (!error) return;
+
+  if (error.message.includes('missing_student')) {
+    throw new UserFacingError(`새 ${terms.class}이 정해지지 않은 ${terms.student}이 있습니다. 목록에 없으면 새로고침한 뒤 다시 해 주세요.`);
+  }
+  if (error.message.includes('duplicate_student') || error.message.includes('invalid_student')) {
+    throw new UserFacingError(`${terms.student} 명단이 바뀌었습니다. 새로고침한 뒤 다시 해 주세요.`);
+  }
+  throw duplicateClassNameError(error, terms) ?? new Error(`reorganize_classes 실패: ${error.message}`);
 }

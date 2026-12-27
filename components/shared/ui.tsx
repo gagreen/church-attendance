@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { SaveResult } from '@/lib/actionResult';
+import { useTerms } from './terms';
 
 export const ROLE_LABELS = { admin: '관리자', teacher: '교사', pastor: '목사님' } as const;
 
@@ -138,8 +139,9 @@ export function ClassCheckboxes({
   onChange: (next: string[]) => void;
   disabled?: boolean;
 }) {
+  const terms = useTerms();
   const visible = classes.filter((c) => c.isActive || selected.includes(c.id));
-  if (visible.length === 0) return <p className="text-xs text-zinc-400">등록된 반이 없습니다.</p>;
+  if (visible.length === 0) return <p className="text-xs text-zinc-400">등록된 {terms.class}이 없습니다.</p>;
 
   return (
     <ul className="grid grid-cols-2 gap-1.5">

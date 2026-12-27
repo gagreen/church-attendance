@@ -40,6 +40,7 @@ import {
   type PlannedRow,
 } from '@/lib/studentImport';
 import { parsePersonalInfo, type StudentPersonalInfo } from '@/lib/studentPersonalInfo';
+import { TERMS, type TermPreset } from '@/lib/terms';
 import { insertClass, listClassesForAdmin, updateClassRow } from '@/lib/db/classes';
 import {
   listAttendanceHistoryForYear,
@@ -74,6 +75,7 @@ export type StudentDetailResult = {
   attendanceHistory: AttendanceHistoryRow[];
   summary: AttendanceSummary;
   showLateButton: boolean; // 학생 부서의 show_late_button — 상태 버튼의 `지각` 표시 여부
+  termPreset: TermPreset; // 학생 부서의 화면 용어
 };
 
 export type GetStudentDetailParams = { studentId: string; year?: number };
@@ -115,6 +117,7 @@ export async function getStudentDetail(params: GetStudentDetailParams): Promise<
     attendanceHistory,
     summary,
     showLateButton: department.showLateButton,
+    termPreset: department.termPreset,
   };
 }
 
@@ -174,10 +177,11 @@ export type CreateStudentParams = {
 export async function createStudent(params: CreateStudentParams): Promise<SaveResult> {
   const admin = await requireDepartmentAdmin(params.departmentId);
   if (!admin) return DEPARTMENT_ADMIN_ERROR;
+  const terms = TERMS[admin.department.termPreset];
 
   const name = normalizeName(params.name);
-  if (!name) return { ok: false, error: '학생 이름을 입력해 주세요. (50자 이내)' };
-  if (!isUuid(params.classId)) return { ok: false, error: '반을 선택해 주세요.' };
+  if (!name) return { ok: false, error: `${terms.student} 이름을 입력해 주세요. (50자 이내)` };
+  if (!isUuid(params.classId)) return { ok: false, error: `${terms.class}을 선택해 주세요.` };
   const birthDate = parseBirthDate(params.birthDate, todayInKST());
   if (!birthDate.ok) return { ok: false, error: BIRTH_DATE_ERROR };
   if (!isGradeOffset(params.gradeOffset)) return { ok: false, error: GRADE_OFFSET_ERROR };
@@ -219,16 +223,19 @@ export type UpdateStudentParams = {
 export async function updateStudent(params: UpdateStudentParams): Promise<SaveResult> {
   const admin = await requireDepartmentAdmin(params.departmentId);
   if (!admin) return DEPARTMENT_ADMIN_ERROR;
+  const terms = TERMS[admin.department.termPreset];
 
   if (!isUuid(params.studentId)) return { ok: false, error: '잘못된 요청입니다.' };
-  if (params.classId !== undefined && !isUuid(params.classId)) return { ok: false, error: '반 값이 올바르지 않습니다.' };
+  if (params.classId !== undefined && !isUuid(params.classId)) {
+    return { ok: false, error: `${terms.class} 값이 올바르지 않습니다.` };
+  }
   if (params.isActive !== undefined && typeof params.isActive !== 'boolean') {
     return { ok: false, error: '잘못된 요청입니다.' };
   }
   let name: string | undefined;
   if (params.name !== undefined) {
     const normalized = normalizeName(params.name);
-    if (!normalized) return { ok: false, error: '학생 이름을 입력해 주세요. (50자 이내)' };
+    if (!normalized) return { ok: false, error: `${terms.student} 이름을 입력해 주세요. (50자 이내)` };
     name = normalized;
   }
   // birthDate는 "키 없음"(변경 안 함)과 null(미입력으로 변경)을 구분해야 한다.

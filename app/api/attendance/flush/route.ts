@@ -26,7 +26,7 @@ export async function POST(request: Request) {
 
   try {
     if (body.kind === 'student') {
-      // 이전 부서 기록이 있는 학생은 빼고 나머지만 저장한다(beacon 응답은 아무도 읽지 않는다).
+      // 이전 부서·볼 수 없는 반의 기록이 있는 학생은 빼고 나머지만 저장한다(beacon 응답은 아무도 읽지 않는다).
       const { kept } = await splitRecordedElsewhere(body.date, await withCurrentClasses(access.teacher, body.entries));
       await upsertAttendanceBatch({ date: body.date, entries: kept, teacherId: access.teacher.id });
     } else {

@@ -9,10 +9,11 @@ import {
   deletePendingMember,
   linkPendingMember,
   updateMemberRow,
+  updatePendingMemberRow,
   type TeacherRole,
 } from '@/lib/db/teachers';
 import { updateDepartmentSettings } from '@/lib/db/settings';
-import { assertClassesInCurrentDepartment } from '@/lib/auth/permissions';
+import { assertClassesInCurrentDepartment, assertStudentInCurrentDepartment } from '@/lib/auth/permissions';
 import {
   isTeacherRole,
   isUuid,
@@ -22,6 +23,7 @@ import {
   normalizeName,
 } from '@/lib/masterValidation';
 import { isAgeDisplay, type AgeDisplay } from '@/lib/studentAge';
+import { TERMS, isTermPreset, type TermPreset } from '@/lib/terms';
 
 export type { SaveResult } from '@/lib/actionResult';
 
@@ -50,7 +52,13 @@ export async function addMember(params: AddMemberParams): Promise<AddMemberResul
   if (!isTeacherRole(params.role)) return { ok: false, error: '역할을 선택해 주세요.' };
 
   try {
-    const result = await addDepartmentMember({ departmentId: admin.department.id, name, email, role: params.role });
+    const result = await addDepartmentMember({
+      departmentId: admin.department.id,
+      name,
+      email,
+      role: params.role,
+      terms: TERMS[admin.department.termPreset],
+    });
     revalidatePath(SETTINGS_PATH);
     return { ok: true, linked: result === 'linked' };
   } catch (e) {
@@ -64,11 +72,13 @@ export type UpdateMemberParams = {
   isActive?: boolean;
   role?: TeacherRole;
   classIds?: string[];
+  studentId?: string | null; // 본인의 학생(청년) 행. 활성 교사면 담당 반이 그 학생의 반이 된다. null = 연결 해제
 };
 
 export async function updateMember(params: UpdateMemberParams): Promise<SaveResult> {
   const admin = await requireDepartmentAdmin(params.departmentId);
   if (!admin) return DEPARTMENT_ADMIN_ERROR;
+  const terms = TERMS[admin.department.termPreset];
 
   if (!isUuid(params.memberId)) return { ok: false, error: '잘못된 요청입니다.' };
   if (params.isActive !== undefined && typeof params.isActive !== 'boolean') {
@@ -80,18 +90,24 @@ export async function updateMember(params: UpdateMemberParams): Promise<SaveResu
   let classIds: string[] | undefined;
   if (params.classIds !== undefined) {
     const normalized = normalizeClassIds(params.classIds);
-    if (!normalized) return { ok: false, error: '담당 반 값이 올바르지 않습니다.' };
+    if (!normalized) return { ok: false, error: `담당 ${terms.class} 값이 올바르지 않습니다.` };
     classIds = normalized;
+  }
+  if (params.studentId !== undefined && params.studentId !== null && !isUuid(params.studentId)) {
+    return { ok: false, error: '잘못된 요청입니다.' };
   }
 
   try {
     if (classIds) await assertClassesInCurrentDepartment(admin, classIds);
+    if (params.studentId) await assertStudentInCurrentDepartment(admin, params.studentId);
     await updateMemberRow({
       departmentId: admin.department.id,
+      terms,
       memberId: params.memberId,
       isActive: params.isActive,
       role: params.role,
       classIds,
+      studentId: params.studentId,
     });
     revalidatePath(SETTINGS_PATH);
     return { ok: true };
@@ -114,7 +130,13 @@ export async function updatePendingMember(params: UpdatePendingMemberParams): Pr
   if (email === false) return { ok: false, error: '이메일 형식이 올바르지 않습니다.' };
 
   try {
-    await updateMemberRow({ departmentId: admin.department.id, memberId: params.memberId, name, email });
+    await updatePendingMemberRow({
+      departmentId: admin.department.id,
+      terms: TERMS[admin.department.termPreset],
+      memberId: params.memberId,
+      name,
+      email,
+    });
     revalidatePath(SETTINGS_PATH);
     return { ok: true };
   } catch (e) {
@@ -131,7 +153,7 @@ export async function removePendingMember(params: DeletePendingMemberParams): Pr
   if (!isUuid(params.memberId)) return { ok: false, error: '잘못된 요청입니다.' };
 
   try {
-    await deletePendingMember(params.memberId, admin.department.id);
+    await deletePendingMember(params.memberId, admin.department.id, TERMS[admin.department.termPreset]);
     revalidatePath(SETTINGS_PATH);
     return { ok: true };
   } catch (e) {
@@ -149,7 +171,7 @@ export async function assignMember(params: AssignUnassignedUserParams): Promise<
   if (!isTeacherRole(params.role)) return { ok: false, error: '역할을 선택해 주세요.' };
 
   try {
-    await assignUnassignedUser(admin.department.id, params.userId, params.role);
+    await assignUnassignedUser(admin.department.id, params.userId, params.role, TERMS[admin.department.termPreset]);
     revalidatePath(SETTINGS_PATH);
     return { ok: true };
   } catch (e) {
@@ -166,7 +188,7 @@ export async function linkMember(params: LinkPendingMemberParams): Promise<SaveR
   if (!isUuid(params.memberId) || !isUuid(params.userId)) return { ok: false, error: '잘못된 요청입니다.' };
 
   try {
-    await linkPendingMember(params.memberId, params.userId, admin.department.id);
+    await linkPendingMember(params.memberId, params.userId, admin.department.id, TERMS[admin.department.termPreset]);
     revalidatePath(SETTINGS_PATH);
     return { ok: true };
   } catch (e) {
@@ -210,9 +232,45 @@ export async function setShowLateButton(params: SetShowLateButtonParams): Promis
   }
 }
 
+export type SetShowTeacherAttendanceParams = { departmentId: string; value: boolean };
+
+// 표시 전용 설정이다 — 출석 입력·통계 화면의 교사 탭만 숨기고, 기록과 권한은 바꾸지 않는다.
+export async function setShowTeacherAttendance(params: SetShowTeacherAttendanceParams): Promise<SaveResult> {
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
+  if (typeof params.value !== 'boolean') return { ok: false, error: '잘못된 요청입니다.' };
+
+  try {
+    await updateDepartmentSettings(admin.department.id, { showTeacherAttendance: params.value }, admin.id);
+    revalidatePath(SETTINGS_PATH);
+    revalidatePath('/');
+    revalidatePath('/statistics');
+    return { ok: true };
+  } catch (e) {
+    return toFailure('교사 출석 탭 설정 실패', e, '설정을 저장하지 못했습니다. 다시 시도해 주세요.');
+  }
+}
+
+export type SetTermPresetParams = { departmentId: string; value: TermPreset };
+
+// 화면 용어(반·교사·학생 / 목장·리더·청년). 모든 화면의 문구가 바뀌므로 레이아웃 전체를 무효화한다.
+export async function setTermPreset(params: SetTermPresetParams): Promise<SaveResult> {
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
+  if (!isTermPreset(params.value)) return { ok: false, error: '잘못된 요청입니다.' };
+
+  try {
+    await updateDepartmentSettings(admin.department.id, { termPreset: params.value }, admin.id);
+    revalidatePath('/', 'layout');
+    return { ok: true };
+  } catch (e) {
+    return toFailure('화면 용어 설정 실패', e, '설정을 저장하지 못했습니다. 다시 시도해 주세요.');
+  }
+}
+
 export type SetAgeDisplayParams = { departmentId: string; value: AgeDisplay };
 
-// 학생 옆 표시(학년/나이/개월 수). 출석·학생 상세·통계가 새 값으로 계산하도록 그 화면들도 무효화한다.
+// 학생 옆 표시(학년/나이/개월 수/기수). 출석·학생 상세·통계가 새 값으로 계산하도록 그 화면들도 무효화한다.
 export async function setAgeDisplay(params: SetAgeDisplayParams): Promise<SaveResult> {
   const admin = await requireDepartmentAdmin(params.departmentId);
   if (!admin) return DEPARTMENT_ADMIN_ERROR;

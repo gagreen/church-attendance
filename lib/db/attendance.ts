@@ -33,8 +33,8 @@ export async function listAttendanceForDate(
   }));
 }
 
-// 같은 날짜에 이전 부서(현재 반과 다른 부서의 반)로 기록된 출석이 있는 학생 id. 이전 부서 기록은 호출자가 못 볼 수
-// 있어 DB 함수(security definer)로 판정하고, 이전 부서·상태·코멘트는 받지 않는다.
+// 같은 날짜에 이전 부서의 반이나 호출자가 볼 수 없는 반(재편성 전 반 등)으로 기록된 출석이 있는 학생 id. 호출자가 못 보는
+// 기록이라 DB 함수(security definer)로 판정하고, 어느 반인지·상태·코멘트는 받지 않는다.
 export async function listStudentsRecordedElsewhere(date: string, studentIds: string[]): Promise<Set<string>> {
   if (studentIds.length === 0) return new Set();
   const supabase = await createClient();

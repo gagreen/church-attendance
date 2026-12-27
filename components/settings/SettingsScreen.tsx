@@ -8,16 +8,10 @@ import { DepartmentsTab } from './DepartmentsTab';
 import { GlobalSettings } from './GlobalSettings';
 import { StudentsTab } from './StudentsTab';
 import { TeachersTab } from './TeachersTab';
+import { useTerms } from '@/components/shared/terms';
 import { DepartmentIdContext, useToast } from '@/components/shared/ui';
 
-const TABS = [
-  { key: 'teachers', label: '교사' },
-  { key: 'students', label: '학생' },
-  { key: 'classes', label: '반' },
-] as const;
-const DEPARTMENTS_TAB = { key: 'departments', label: '부서' } as const;
-
-type TabKey = (typeof TABS)[number]['key'] | typeof DEPARTMENTS_TAB.key;
+type TabKey = 'teachers' | 'students' | 'classes' | 'departments';
 
 // 현재 부서의 마스터 관리(교사·학생·반) + 부서 설정. 데이터는 서버 페이지가 내려주고, 각 액션이 revalidatePath('/settings')로
 // 저장 후 이 props를 새로 받아오게 한다(화면이 로컬 사본을 들고 있지 않는다).
@@ -29,7 +23,13 @@ export function SettingsScreen({
   data: MasterManagementData | null;
   churchAdmin: ChurchAdminData | null;
 }) {
-  const tabs = [...(data ? TABS : []), ...(churchAdmin ? [DEPARTMENTS_TAB] : [])];
+  const terms = useTerms();
+  const dataTabs: { key: TabKey; label: string }[] = [
+    { key: 'teachers', label: terms.teacher },
+    { key: 'students', label: terms.student },
+    { key: 'classes', label: terms.class },
+  ];
+  const tabs = [...(data ? dataTabs : []), ...(churchAdmin ? [{ key: 'departments' as const, label: '부서' }] : [])];
   const [selectedTab, setTab] = useState<TabKey>(tabs[0]?.key ?? 'teachers');
   const tab = tabs.some((t) => t.key === selectedTab) ? selectedTab : tabs[0]?.key;
   const toast = useToast();
@@ -75,6 +75,8 @@ export function SettingsScreen({
                 members={data.members}
                 unassigned={data.unassigned}
                 classes={data.classes}
+                students={data.students}
+                linkStudents={data.settings.termPreset === 'youth'}
                 currentTeacherId={data.currentTeacherId}
                 showToast={toast.show}
               />
@@ -86,10 +88,19 @@ export function SettingsScreen({
               students={data.students}
               classes={data.classes}
               otherDepartmentClasses={data.otherDepartmentClasses}
+              ageDisplay={data.settings.ageDisplay}
               showToast={toast.show}
             />
           )}
-          {data && tab === 'classes' && <ClassesTab classes={data.classes} showToast={toast.show} />}
+          {data && tab === 'classes' && (
+            <ClassesTab
+              classes={data.classes}
+              students={data.students}
+              members={data.members}
+              canReorganize={data.settings.termPreset === 'youth'}
+              showToast={toast.show}
+            />
+          )}
           {churchAdmin && tab === 'departments' && <DepartmentsTab data={churchAdmin} showToast={toast.show} />}
         </div>
 

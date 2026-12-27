@@ -2,8 +2,8 @@
 
 - as-is: 청소년부 한 부서 전용, 관리자가 이메일로 초대한 사람만 로그인
 - to-be: 한 교회 안의 여러 부서(영아부·유치부·초등부·청소년부)가 한 앱·한 Supabase 프로젝트를 함께 쓴다. 초대 없이 누구나 Google로 로그인하고, 관리자가 부서에 배정해야 화면이 열린다.
-- 상태: **설계 확정 (2026-12-18) — 1·2·3단계 구현 완료(`0012`, 프로덕션 미적용). 남은 것은 `0017`(`grade` 삭제, 운영 생년월일 입력 후)뿐이다**. 구현 내용은 AGENTS.md·`docs/data-model-guide.md`·`docs/auth-setup.md`·`docs/screens/teacher-attendance.md`·`docs/screens/master-management.md`의 현행 설명에 반영했다.
-- 마이그레이션 번호: `0011`은 통계 대시보드(`0011_dashboard_functions.sql`)가 먼저 사용했다. 부서 확대는 `0012`, `grade` 컬럼 삭제는 `0017`이다(`0013`은 관리자 비밀번호 재설정 `can_reset_password`, `0015`는 교사 통계, `0016`은 학생 추가 개인정보가 먼저 사용했다. 이미 적용한 번호보다 앞선 마이그레이션은 `db push`가 거부하므로 `0017`을 쓴다).
+- 상태: **설계 확정 (2026-12-18) — 1·2·3단계 구현 완료(`0012`, 프로덕션 미적용). 남은 것은 `grade` 삭제(운영 생년월일 입력 후)뿐이다**. 청년부 지원(`0019`)은 아래 "청년부" 절. 구현 내용은 AGENTS.md·`docs/data-model-guide.md`·`docs/auth-setup.md`·`docs/screens/teacher-attendance.md`·`docs/screens/master-management.md`의 현행 설명에 반영했다.
+- 마이그레이션 번호: `0011`은 통계 대시보드(`0011_dashboard_functions.sql`)가 먼저 사용했다. 부서 확대는 `0012`, `grade` 컬럼 삭제는 삭제 시점의 다음 번호를 쓴다(`0013`은 관리자 비밀번호 재설정 `can_reset_password`, `0015`는 교사 통계, `0016`은 학생 추가 개인정보가 먼저 사용했다. 이미 적용한 번호보다 앞선 마이그레이션은 `db push`가 거부하므로 비어 있는 앞 번호는 쓰지 않는다).
 
 ## 확정된 결정 (2026-11-09, 2026-12-18 추가)
 
@@ -28,7 +28,7 @@
 ```
 departments                (신규)
   id uuid pk, name text unique, sort_order int, is_active bool,
-  age_display text not null default 'grade' check (age_display in ('grade', 'age', 'months')), -- 학생 옆에 학년/나이/개월 수 중 무엇을 보일지
+  age_display text not null default 'grade' check (age_display in ('grade', 'age', 'months')), -- 학생 옆에 학년/나이/개월 수 중 무엇을 보일지(0019에서 'cohort' 추가)
   teachers_can_view_all bool not null default true, -- app_settings에서 이동
   show_late_button bool not null default true,      -- app_settings에서 이동
   updated_by, updated_at, created_at
@@ -87,7 +87,7 @@ app_settings        drop (값은 청소년부 행으로 이관)
 7. **학년 → 생년월일 전환**: 기존 `students.grade`에서 생년월일을 역산할 수 없으므로(연도만 추정 가능, 날짜는 모름) 값을 지어내지 않는다.
    - `0012`: `birth_date`·`grade_offset` 추가, `grade`는 그대로 두되 앱에서 쓰기 중단(읽기 전용 폴백). 표시 규칙: `birth_date`가 있으면 계산값, 없으면 기존 `grade` 값, 둘 다 없으면 "미지정".
    - 관리자가 학생 마스터에서 생년월일을 입력한다(청소년부 20명 규모). 학생 탭에 "생년월일 미입력" 표시로 남은 학생을 알 수 있게 한다.
-   - `0017`: 활성 학생 중 `birth_date`가 없고 `grade`만 있는 행이 있으면 예외로 중단, 없으면 `grade` drop + 폴백 코드 삭제.
+   - `grade` 삭제 마이그레이션: 활성 학생 중 `birth_date`가 없고 `grade`만 있는 행이 있으면 예외로 중단, 없으면 `grade` drop + 폴백 코드 삭제.
 
 ## 학년·나이 계산 (`lib/studentAge.ts`, 순수 함수 + Vitest)
 
@@ -103,9 +103,10 @@ DB에는 생년월일·offset만 있고, 학년·나이는 **조회 기준일**(
 학년 표시        = 1~6 → 초1~초6, 7~9 → 중1~중3, 10~12 → 고1~고3, 0 이하 → "미취학", 13 이상 → "졸업"
 나이 표시        = "{나이}세"
 개월 수 표시     = 기준일까지 실제 경과 개월(생일 일자가 안 지났으면 1개월 덜 셈) → "{n}개월"   (학년도·offset 무관)
+기수 표시        = 출생연도 - 1947 - grade_offset → "{n}기"              (기준일 무관. 2002년생 55기, 2003년생 56기, 빠른 2003년생(offset +1) 55기)
 ```
 
-- `age_display = 'grade'`면 학년 표시, `'age'`면 나이 표시, `'months'`면 개월 수 표시. 정렬은 표시값 기준 내림차순 → 이름(학년 모드는 학년 번호, 나이 모드는 나이, 개월 수 모드는 개월 수. 현행 "고3 → 중1 → 미지정" 순서와 같고, 미지정은 맨 아래).
+- `age_display = 'grade'`면 학년 표시, `'age'`면 나이 표시, `'months'`면 개월 수 표시, `'cohort'`면 기수 표시(선배, 즉 숫자가 작은 기수가 위). 정렬은 표시값 기준 내림차순 → 이름(학년 모드는 학년 번호, 나이 모드는 나이, 개월 수 모드는 개월 수. 현행 "고3 → 중1 → 미지정" 순서와 같고, 미지정은 맨 아래).
 - 생일이 지났는지에 따른 실제 만 나이는 쓰지 않는다 — 같은 반 아이들 나이가 학년도 중에 제각각 바뀌어 반 운영 단위와 맞지 않기 때문.
 - `grade_offset`은 **학년에만** 적용한다. 나이 표시는 생년월일 그대로(유급·빠른과 무관하게 실제 출생연도 기준).
 - 1월 첫 주일 이전 며칠(1/1~첫 주일 전날)은 전년도로 본다 — 그 사이에 주일이 없으므로 출석 화면에서는 문제가 없고, 통계의 월 단위 집계(1월)는 날짜마다 학년도를 따로 계산한다.
@@ -189,7 +190,7 @@ Google 로그인 (누구나 성공)
 - 대기 화면(신규, `/pending` 등) + `app/login` 의 `not_allowed` 에러 안내 정리, `proxy.ts` 확인.
 - 초대 → 사전 등록 교체: `app/actions/teachers.ts`의 초대 액션 → 교사 등록·연결 액션, `lib/db/teachers.ts`의 초대 쿼리 → 소속 쿼리, `components/settings/TeachersTab.tsx`·`SettingsScreen.tsx`의 초대 UI → 등록 폼·"로그인 전" 행. 교사 출석의 teacher/invite 이중 대상(`lib/teacherAttendanceTarget.ts`·`lib/attendance/attendanceFlushBody.ts`·`lib/db/teacherAttendance.ts`·`components/attendance/TeacherRow.tsx`·`app/actions/teacherAttendance.ts`)은 `member_id` 하나로 단순화하고 관련 테스트 갱신.
 - `lib/db/settings.ts` → departments 기반으로 교체. `lib/db/teachers.ts`, `teacherAttendance.ts`, `statistics.ts`, `weeklyReview.ts`, `classes.ts`: 부서 인자 추가.
-- 학년: `lib/studentAge.ts`(신규, 계산·테스트). `lib/gradeOptions.ts` 삭제(0017 이후), `lib/masterValidation.ts`의 `parseGrade` → `parseBirthDate`·`parseGradeOffset`. `lib/db/students.ts`의 `GRADE_ORDER` 정렬 → `ageRank` 정렬. 학년을 쓰는 곳: `app/actions/students.ts`·`attendance.ts`, `lib/db/weeklyReview.ts`·`statistics.ts`, `lib/statistics/weeklyOverview.ts`, `components/attendance/StudentRow.tsx`, `components/student-detail/StudentDetailScreen.tsx`, `components/settings/StudentsTab.tsx`, 통계 엑셀(`lib/xlsx.ts`) — 테스트(`students.test.ts`·`weeklyOverview.test.ts`·`masterValidation.test.ts`) 갱신.
+- 학년: `lib/studentAge.ts`(신규, 계산·테스트). `lib/gradeOptions.ts` 삭제(`grade` 삭제 이후), `lib/masterValidation.ts`의 `parseGrade` → `parseBirthDate`·`parseGradeOffset`. `lib/db/students.ts`의 `GRADE_ORDER` 정렬 → `ageRank` 정렬. 학년을 쓰는 곳: `app/actions/students.ts`·`attendance.ts`, `lib/db/weeklyReview.ts`·`statistics.ts`, `lib/statistics/weeklyOverview.ts`, `components/attendance/StudentRow.tsx`, `components/student-detail/StudentDetailScreen.tsx`, `components/settings/StudentsTab.tsx`, 통계 엑셀(`lib/xlsx.ts`) — 테스트(`students.test.ts`·`weeklyOverview.test.ts`·`masterValidation.test.ts`) 갱신.
 - `app/actions/*`(attendance, classes, settings, students, teachers), 페이지/컴포넌트(`AppHeader`, `TeachersTab`, `AttendanceStatusRow` 등).
 - `supabase/seed.sql`·`lib/auth/seedAccounts.ts`: 부서 2개 이상 + 겸임 교사 1명 + 미배정 사용자 1명 + 사전 등록 교사 1명(시드 계정 이메일과 일치, 첫 로그인 연결 확인용) 포함으로 갱신(권한 검증용, 개발 모드 테스트 로그인 버튼에도 추가).
 - `supabase/tests/rls.test.sql`: 아래 "검증"의 역할별 케이스를 pgTAP으로 추가(기존 케이스는 부서 1개 기준으로 유지).
@@ -198,9 +199,9 @@ Google 로그인 (누구나 성공)
 ## 단계별 진행
 
 1. **스키마·이관·RLS·로그인 구조** (`0012`) + 앱을 새 스키마에 맞춤(초대 → 사전 등록 교체, 대기 화면, 배정 대기 목록 포함 — 초대가 없어지면 배정 수단이 이것뿐이라 같은 단계에 들어가야 한다). 부서 1개 상태로 기존 사용자 동작이 그대로인지 확인 → 프로덕션 남은 초대의 role 확인 → 적용.
-2. **부서 전환·부서별 필터** (헤더 선택, 모든 조회 부서 한정, 부서 설정·학년/나이 표시 선택, 겸임 이메일 추가). 학생 생년월일 입력 UI는 1단계에 포함(0012와 함께), 입력 완료 후 `0017`.
+2. **부서 전환·부서별 필터** (헤더 선택, 모든 조회 부서 한정, 부서 설정·학년/나이 표시 선택, 겸임 이메일 추가). 학생 생년월일 입력 UI는 1단계에 포함(0012와 함께), 입력 완료 후 `grade` 삭제.
    - 2단계 구현 메모: 부서 선택 쿠키는 `department_id`(httpOnly). 선택 목록은 활성 부서의 활성 소속(교회 관리자는 모든 활성 부서, 역할 admin)이고, 쿠키가 목록에 없으면(잘못된 값·권한 상실·비활성 부서) 첫 부서로 돌아간다. 비활성 부서는 선택 목록에 없다(교회 관리자는 3단계 `부서` 탭에서 관리한다). 학생·교사 출석 쓰기 검증은 현재 부서가 아니라 이용 가능한 부서 전체 기준이다(부서 전환 직전의 미저장 입력이 beacon으로 저장되므로). 스키마 변경은 `0012`에 판정 함수 `students_recorded_elsewhere` 1개를 더한 것뿐이고 테이블 구조는 그대로다.
-   - 부서 단위 쓰기(설정·반·학생·교사 등록/수정)는 쿠키가 아니라 화면이 보낸 `departmentId` 기준으로 권한을 확인하고 그 부서에만 반영한다(다른 탭에서 부서를 바꿔도 이전 탭 저장이 엉뚱한 부서로 가지 않음). 출석 입력 목록은 기록 당시 반이 현재 부서인 기록만 합치고, 다른 부서에서 옮겨 온 학생의 같은 날짜 이전 부서 기록은 `students_recorded_elsewhere`(0012, security definer)로 판정해 읽기 전용(`이전 부서에서 기록됨`)으로 두고, 저장 경로는 그 학생만 빼고 나머지를 저장한다. 설정 화면은 렌더 부서 id를 key로 다시 마운트해, 다른 탭에서 부서가 바뀐 뒤의 재렌더에서 이전 부서 상태가 남지 않는다 — [attendance-input.md](attendance-input.md).
+   - 부서 단위 쓰기(설정·반·학생·교사 등록/수정)는 쿠키가 아니라 화면이 보낸 `departmentId` 기준으로 권한을 확인하고 그 부서에만 반영한다(다른 탭에서 부서를 바꿔도 이전 탭 저장이 엉뚱한 부서로 가지 않음). 출석 입력 목록은 기록 당시 반이 현재 부서인 기록만 합치고, 다른 부서에서 옮겨 온 학생의 같은 날짜 이전 부서 기록은 `students_recorded_elsewhere`(0012, security definer)로 판정해 읽기 전용(`이전 부서·반에서 기록됨`)으로 두고, 저장 경로는 그 학생만 빼고 나머지를 저장한다. 설정 화면은 렌더 부서 id를 key로 다시 마운트해, 다른 탭에서 부서가 바뀐 뒤의 재렌더에서 이전 부서 상태가 남지 않는다 — [attendance-input.md](attendance-input.md).
 3. **부서 관리 UI** (교회 관리자 `부서` 탭). 이후 영아부·유치부·초등부를 앱에서 생성.
    - 3단계 구현 메모: `0012`에 부서 추가·순서 이동 함수 `create_department`·`move_department`(순서 읽기·쓰기를 한 트랜잭션·같은 잠금에서), `teachers` update 컬럼 GRANT 축소(`is_active`·`is_church_admin`만), `departments`의 직접 insert·delete·`sort_order` update 권한 회수(관련 insert·delete 정책 삭제), 본인 차단 거부(`cannot_block_self`, 마지막 교회 관리자 보호 트리거 안)를 더했다. 설정(`/settings`)에 교회 관리자에게만 `부서` 탭이 보이고, 서버 가드 `requireChurchAdmin()`이 탭 데이터와 모든 액션(`app/actions/churchAdmin.ts`)을 교회 관리자로 한정한다(부서 관리자·교사는 `교회 관리자만 할 수 있습니다.`, 배정 대기·차단은 각 화면으로 이동). 부서 비활성화 확인 창은 활성 소속 수와, 그중 실제로 앱 접근을 잃는 계정 수(연결된 활성 계정, 교회 관리자 아님, 다른 활성 부서 소속 없음)를 나눠 보여 준다. 계정 차단은 기존 세션도 다음 요청부터 접근이 막히고, 해제하면 같은 세션으로 다시 쓸 수 있다. 부서 탭은 활성·비활성 부서 전체를 보여 주고 추가·이름 변경·한 칸 위/아래 순서 변경·비활성화·다시 활성화를 한다(이름은 앞뒤 공백 제거 후 1~50자, 같은 이름은 대소문자·앞뒤 공백 무시하고 거부). 새 부서는 맨 뒤에 붙는다. 순서는 헤더 부서 선택 순서다. 같은 탭의 계정 목록에서 교회 관리자 지정·해제와 계정 차단·해제를 하고, 확인 창에 대상 이름·이메일·소속과 영향을 보여 준다. 본인 계정 차단은 거부하고(다른 교회 관리자가 한다), 마지막 활성 교회 관리자 해제·차단은 기존 트리거가 막아 `활성 교회 관리자는 최소 1명이 있어야 합니다.`로 알린다.
    - 활성 부서가 하나도 없는 교회 관리자는 접근 상태 `noDepartment`가 되어 앱의 모든 화면이 `/settings`로 가고, 부서 탭만 보인다(헤더 메뉴도 설정만). 부서를 만들거나 다시 켜면 다음 요청부터 그 부서로 들어간다. 일반 계정은 활성 소속이 없으면 지금처럼 `/pending`이다. 선택 중인 부서를 끄면 쿠키가 목록에 없으므로 다음 요청에서 첫 활성 부서로 돌아간다.
@@ -216,7 +217,7 @@ Google 로그인 (누구나 성공)
 - 개월 수 계산 유닛 테스트: 생일 전날/당일, 월말 생일(1/31생의 2월), 0개월.
 - A부서 목사님: A부서 학생 출석·메모 수정 가능, B부서 학생은 조회·수정 불가, 반·학생 마스터 수정 불가.
 - 부서 `age_display` 전환 시 출석 화면·학생 상세·통계·엑셀의 표시가 함께 바뀜. 미래 생년월일·범위 밖 offset 저장 거부.
-- `0017`: 생년월일 미입력 활성 학생이 있으면 중단되는지.
+- `grade` 삭제 마이그레이션: 생년월일 미입력 활성 학생이 있으면 중단되는지.
 - 이미 가입한 교사를 이메일로 다른 부서에 추가 → 바로 연결 / 로그인한 적 없는 이메일 → 사전 등록.
 - 사전 등록 교사: 로그인 전에 출석 입력 가능, RLS상 아무 권한 없음(`dept_role` null). 같은 이메일로 첫 로그인 → 대기 화면 없이 진입, 로그인 전 출석 기록이 그대로 보임. 이메일 대소문자 차이도 연결됨.
 - 이메일 없는 사전 등록을 배정 대기 사용자와 수동 연결 → 기록 이어짐. 이미 그 부서 소속인 사용자는 연결 거부.
@@ -239,6 +240,34 @@ Google 로그인 (누구나 성공)
 
 - 생년월일만 저장하므로 스키마 변경 없이 표시 모드 추가만으로 대응한다.
 - 반 편성(개월 수 구간 등)은 운영 판단이며 앱은 반 이동을 자동으로 하지 않는다 — 다른 부서와 같이 관리자가 직접 옮긴다.
+
+## 청년부
+
+청년부도 부서 하나로 운영한다. 목장은 반(`classes`), 리더는 교사(`teacher`), 청년은 학생(`students`)이고 화면 용어만 다르다. 마이그레이션은 `0019_youth_department.sql`.
+
+| 항목 | 결정 |
+| --- | --- |
+| 표시 | 학년·나이 대신 **기수**(`age_display = 'cohort'`). 생년월일이 없으면 기존 학년이 보이고 맨 아래로 정렬된다 |
+| 용어 | 부서 설정 `term_preset`으로 두 벌 중 선택: `school`(반·교사·학생, 기본) / `youth`(목장·리더·청년). 임의 용어 입력은 없다. 단어는 `lib/terms.ts` 한 곳에 있고, 받침 유무가 같은 단어끼리 짝지어 조사를 그대로 쓴다 |
+| 임원단 | 청년부의 부서 관리자(`admin`). 새 역할은 만들지 않는다. 설정·명단도 관리하고, 청년부에만 속한 비관리자 계정의 임시 비밀번호를 재설정할 수 있다 |
+| 리더 | 담당 목장만 조회·입력(`teachers_can_view_all`을 끈다). 리더 본인도 출석 대상인 청년이라 소속을 청년 명단과 연결한다(`teacher_departments.student_id`) |
+| 리더 출석 | 청년 출석(`attendance`)으로만 센다. `교사` 출석 탭은 `show_teacher_attendance`로 숨긴다 |
+| 재편성 | 주기는 정하지 않는다. 재편성마다 **새 목장**(예: `2027-1 1목장`)을 만들고 옛 목장은 비활성화한다. 설정 `목장` 탭의 `목장 재편성`([master-management.md](master-management.md#목장-재편성)) |
+| 지난 목장 | 통계(대시보드·주별·월별·통계 엑셀)에 나오지 않는다. 기록은 지워지지 않으며 출석 기록 엑셀과 학생 상세에서 확인한다 |
+
+용어를 바꾸지 않는 곳: 학생 일괄 등록 양식의 열 이름과 그 검증 문구(여러 부서를 한 파일로 올리고 파서가 열 이름을 읽는다), 여러 부서를 함께 다루는 `부서` 탭, 부서 소속이 없는 화면, `관리자`·`목사님`.
+
+재편성 뒤 알아 둘 점:
+
+- 재편성 전 기간의 통계는 사실상 비어 보인다. 옛 목장은 빠지고 새 목장에는 그 기간의 기록이 없다.
+- 리더는 옛 목장의 기록을 볼 수 없다. 과거 날짜에서 그 청년은 `이전 부서·목장에서 기록됨`으로 읽기 전용이고, 수정은 임원이 한다([attendance-input.md](attendance-input.md)).
+- 재편성 전 날짜에 기록이 없던 청년을 나중에 입력하면 새 목장의 기록이 된다.
+- 출석을 입력한 날 재편성하면 새 리더에게 그날 기록이 읽기 전용이 된다. 주중에 재편성한다.
+- 지난 목장의 총평·답글은 화면에서 볼 수 있는 곳이 없다(DB에는 남는다).
+- 되돌리기가 없다. 저장 전에 확인창을 띄운다.
+- `청년` 탭에서 한 명만 옮기면 그 리더의 담당 목장은 따라가지 않는다. 리더 수정 시트를 열어 다시 저장하면 맞춰진다.
+
+청년부를 만드는 순서: 교회 관리자가 `부서` 탭에서 부서를 추가 → 부서 설정에서 청년 표시 `기수`, 화면 용어 `목장 · 리더 · 청년`, 전체보기 끔, 출석 탭 표시 끔 → 목장·청년 등록 → 임원(`admin`)·리더(`teacher`) 등록 → 리더가 처음 로그인한 뒤 청년 명단과 연결. 연결도 담당 목장 지정도 없는 리더는 아무 목장도 볼 수 없다.
 
 ## 개인정보·기타
 

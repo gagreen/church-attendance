@@ -3,7 +3,9 @@
 import { useState } from 'react';
 import { Sheet } from '@/components/shared/Sheet';
 import { createClass, updateClass } from '@/app/actions/classes';
-import type { ClassAdminRow } from '@/app/actions/settings';
+import type { ClassAdminRow, MemberAdminRow, StudentAdminRow } from '@/app/actions/settings';
+import { useTerms } from '@/components/shared/terms';
+import { ReorganizeSheet } from './ReorganizeSheet';
 import {
   Field,
   SectionHeader,
@@ -17,28 +19,43 @@ import {
 
 export function ClassesTab({
   classes,
+  students,
+  members,
+  canReorganize,
   showToast,
 }: {
   classes: ClassAdminRow[];
+  students: StudentAdminRow[];
+  members: MemberAdminRow[];
+  canReorganize: boolean; // 목장 재편성 버튼 표시(청년형 부서)
   showToast: (message: string) => void;
 }) {
   const { pending, run } = useAction(showToast);
   const departmentId = useDepartmentId();
+  const terms = useTerms();
   // 'new' = 새 반 등록, ClassAdminRow = 이름 수정, null = 닫힘
   const [form, setForm] = useState<'new' | ClassAdminRow | null>(null);
+  const [reorganizing, setReorganizing] = useState(false);
 
   return (
     <>
       <SectionHeader
-        title={`반 (${classes.length})`}
+        title={`${terms.class} (${classes.length})`}
         action={
-          <button type="button" onClick={() => setForm('new')} className={secondaryButtonClass}>
-            + 새 반 등록
-          </button>
+          <div className="flex flex-wrap justify-end gap-2">
+            {canReorganize && (
+              <button type="button" onClick={() => setReorganizing(true)} className={secondaryButtonClass}>
+                {terms.class} 재편성
+              </button>
+            )}
+            <button type="button" onClick={() => setForm('new')} className={secondaryButtonClass}>
+              + 새 {terms.class} 등록
+            </button>
+          </div>
         }
       />
       {classes.length === 0 ? (
-        <p className="py-6 text-center text-sm text-zinc-400">등록된 반이 없습니다.</p>
+        <p className="py-6 text-center text-sm text-zinc-400">등록된 {terms.class}이 없습니다.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {classes.map((c) => (
@@ -53,7 +70,7 @@ export function ClassesTab({
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-sm font-semibold">
                   {c.name}
-                  <span className="ml-1.5 text-xs font-normal text-zinc-500">학생 {c.studentCount}명</span>
+                  <span className="ml-1.5 text-xs font-normal text-zinc-500">{terms.student} {c.studentCount}명</span>
                 </p>
                 <Toggle
                   label={`${c.name} 활성`}
@@ -64,7 +81,7 @@ export function ClassesTab({
               </div>
               <div className="mt-1 flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-xs text-zinc-500">
-                  담당 교사: {c.teachers.length > 0 ? c.teachers.map((t) => t.name).join(', ') : '없음'}
+                  담당 {terms.teacher}: {c.teachers.length > 0 ? c.teachers.map((t) => t.name).join(', ') : '없음'}
                 </p>
                 <button type="button" onClick={() => setForm(c)} className={secondaryButtonClass}>
                   이름 수정
@@ -75,9 +92,18 @@ export function ClassesTab({
         </ul>
       )}
       <p className="mt-3 text-xs text-zinc-400">
-        비활성 반은 반 선택에서만 숨겨지고, 소속 학생과 출석 기록은 그대로 유지됩니다.
+        비활성 {terms.class}은 {terms.class} 선택에서만 숨겨지고, 소속 {terms.student}과 출석 기록은 그대로 유지됩니다.
       </p>
 
+      {reorganizing && (
+        <ReorganizeSheet
+          classes={classes}
+          students={students}
+          members={members}
+          onClose={() => setReorganizing(false)}
+          showToast={showToast}
+        />
+      )}
       {form && (
         <ClassFormSheet
           key={form === 'new' ? 'new' : form.id}
@@ -101,6 +127,7 @@ function ClassFormSheet({
 }) {
   const { pending, run } = useAction(showToast);
   const departmentId = useDepartmentId();
+  const terms = useTerms();
   const [name, setName] = useState(target?.name ?? '');
   const canSubmit = name.trim() !== '' && name.trim() !== target?.name && !pending;
 
@@ -114,9 +141,9 @@ function ClassFormSheet({
   }
 
   return (
-    <Sheet open onClose={onClose} title={target ? '반 이름 수정' : '새 반 등록'}>
+    <Sheet open onClose={onClose} title={target ? `${terms.class} 이름 수정` : `새 ${terms.class} 등록`}>
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <Field label="반 이름">
+        <Field label={`${terms.class} 이름`}>
           <input
             type="text"
             autoFocus

@@ -9,6 +9,7 @@ import {
   type ImportRowResult,
 } from '@/app/actions/students';
 import { Sheet } from '@/components/shared/Sheet';
+import { useTerms } from '@/components/shared/terms';
 import { Toggle, inputClass, primaryButtonClass, secondaryButtonClass, useAction } from '@/components/shared/ui';
 import { IMPORT_MAX_BYTES } from '@/lib/studentImport';
 
@@ -22,6 +23,7 @@ function resultText(row: ImportRowResult): string {
 }
 
 export function StudentImportSheet({ onClose }: { onClose: () => void }) {
+  const terms = useTerms();
   // 오류 내용을 읽고 파일을 고쳐야 하므로 사라지는 토스트 대신 시트 안에 남겨 둔다.
   const [error, setError] = useState<string | null>(null);
   const { pending, run } = useAction(setError);
@@ -71,7 +73,7 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
 
   return (
     // 저장 중에 닫으면 결과를 볼 수 없으므로 끝날 때까지 닫지 않는다.
-    <Sheet open wide onClose={() => !pending && onClose()} title="학생 일괄 등록">
+    <Sheet open wide onClose={() => !pending && onClose()} title={`${terms.student} 일괄 등록`}>
       {done ? (
         <div className="flex flex-col gap-3">
           <p role="status" className="text-sm font-semibold">
@@ -94,7 +96,7 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
             <input
               type="file"
               accept=".xlsx"
-              aria-label="학생 명단 파일"
+              aria-label={`${terms.student} 명단 파일`}
               disabled={pending}
               onChange={(e) => selectFile(e.target.files?.[0] ?? null)}
               className={inputClass}
@@ -122,7 +124,7 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
             />
           </div>
           <p className="text-xs text-zinc-500">
-            양식 파일(.xlsx, 1MB·200명 이하)에 작성해 주세요. 이름과 생년월일이 같은 학생은 새로 만들지 않고 갱신합니다.
+            양식 파일(.xlsx, 1MB·200명 이하)에 작성해 주세요. 이름과 생년월일이 같은 {terms.student}은 새로 만들지 않고 갱신합니다.
           </p>
 
           {error && (

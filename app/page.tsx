@@ -2,6 +2,7 @@ import { requireTeacher } from '@/lib/auth';
 import { getAttendanceInitialContext } from '@/app/actions/attendance';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { AttendanceScreen } from '@/components/attendance/AttendanceScreen';
+import { TermsProvider } from '@/components/shared/terms';
 
 export default async function Home() {
   const teacher = await requireTeacher();
@@ -10,7 +11,9 @@ export default async function Home() {
   return (
     <main className="flex flex-1 flex-col">
       <AppHeader teacher={teacher} current="attendance" />
-      <AttendanceScreen initialContext={initialContext} reviewReadOnly={teacher.role === 'pastor'} />
+      <TermsProvider preset={teacher.department.termPreset}>
+        <AttendanceScreen initialContext={initialContext} reviewReadOnly={teacher.role === 'pastor'} />
+      </TermsProvider>
     </main>
   );
 }
