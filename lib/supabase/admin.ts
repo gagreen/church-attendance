@@ -6,7 +6,8 @@ if (typeof window !== 'undefined') {
   throw new Error('lib/supabase/admin.ts는 서버에서만 import할 수 있습니다.');
 }
 
-// Auth admin API 전용 클라이언트. 권한 판정은 호출 전에 사용자 세션(can_reset_password 등)으로 끝내야 한다.
+// 쓰는 곳은 둘뿐이다: Auth admin API(호출 전에 사용자 세션의 can_reset_password 등으로 권한 판정)와
+// 리마인드 발송(로그인 사용자가 없는 cron. 호출 전에 CRON_SECRET 확인).
 export function createAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;

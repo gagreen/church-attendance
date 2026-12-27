@@ -235,6 +235,7 @@ export type Database = {
           id: string
           is_active: boolean
           name: string
+          reminder_include_review: boolean
           show_late_button: boolean
           sort_order: number
           teachers_can_view_all: boolean
@@ -247,6 +248,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           name: string
+          reminder_include_review?: boolean
           show_late_button?: boolean
           sort_order?: number
           teachers_can_view_all?: boolean
@@ -259,6 +261,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           name?: string
+          reminder_include_review?: boolean
           show_late_button?: boolean
           sort_order?: number
           teachers_can_view_all?: boolean
@@ -269,6 +272,64 @@ export type Database = {
           {
             foreignKeyName: "departments_updated_by_fkey"
             columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "teachers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_log: {
+        Row: {
+          dedupe_key: string
+          sent_at: string
+          teacher_id: string
+        }
+        Insert: {
+          dedupe_key: string
+          sent_at?: string
+          teacher_id: string
+        }
+        Update: {
+          dedupe_key?: string
+          sent_at?: string
+          teacher_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_log_teacher_id_fkey"
+            columns: ["teacher_id"]
+            isOneToOne: false
+            referencedRelation: "teachers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          p256dh: string
+          teacher_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          p256dh: string
+          teacher_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          p256dh?: string
+          teacher_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_teacher_id_fkey"
+            columns: ["teacher_id"]
             isOneToOne: false
             referencedRelation: "teachers"
             referencedColumns: ["id"]
@@ -638,6 +699,10 @@ export type Database = {
         Returns: undefined
       }
       register_self: { Args: never; Returns: undefined }
+      save_push_subscription: {
+        Args: { p_auth: string; p_endpoint: string; p_p256dh: string }
+        Returns: undefined
+      }
       student_month_stats: {
         Args: { p_class_id: string; p_department_id: string; p_month: string }
         Returns: {

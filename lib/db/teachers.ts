@@ -11,6 +11,7 @@ export type Department = {
   ageDisplay: AgeDisplay;
   teachersCanViewAll: boolean;
   showLateButton: boolean;
+  reminderIncludeReview: boolean;
 };
 
 // 로그인한 사용자 본인의 계정 행(teachers). 행이 있다는 것만으로는 아무 권한도 없다 — 권한은 부서 소속이 준다.
@@ -18,7 +19,7 @@ export type Account = { id: string; email: string; name: string; isActive: boole
 
 export type Membership = { department: Department; role: TeacherRole };
 
-const DEPARTMENT_COLUMNS = 'id, name, sort_order, age_display, teachers_can_view_all, show_late_button';
+const DEPARTMENT_COLUMNS = 'id, name, sort_order, age_display, teachers_can_view_all, show_late_button, reminder_include_review';
 
 type DepartmentRow = {
   id: string;
@@ -27,6 +28,7 @@ type DepartmentRow = {
   age_display: string;
   teachers_can_view_all: boolean;
   show_late_button: boolean;
+  reminder_include_review: boolean;
 };
 
 function toDepartment(row: DepartmentRow): Department {
@@ -36,6 +38,7 @@ function toDepartment(row: DepartmentRow): Department {
     ageDisplay: row.age_display as AgeDisplay,
     teachersCanViewAll: row.teachers_can_view_all,
     showLateButton: row.show_late_button,
+    reminderIncludeReview: row.reminder_include_review,
   };
 }
 

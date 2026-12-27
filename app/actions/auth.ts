@@ -10,6 +10,7 @@ import {
   startGoogleSignIn,
   type SignUpFailure,
 } from '@/lib/auth';
+import { deletePushSubscription } from '@/lib/db/push';
 import { isValidEmail, normalizeEmail } from '@/lib/masterValidation';
 import { parseSignUp } from '@/lib/auth/passwordRules';
 import { safeNextPath } from '@/lib/auth/redirect';
@@ -144,7 +145,16 @@ export async function resendConfirmation(_prev: ResendState, formData: FormData)
   return { sent: true };
 }
 
-export async function signOut(): Promise<void> {
+// pushEndpoint: 이 기기의 알림 구독. 공용 기기에 이전 사용자의 알림이 가지 않게 로그아웃 전에 지운다(세션이 있어야 지울 수 있다).
+export async function signOut(pushEndpoint?: string): Promise<void> {
+  if (typeof pushEndpoint === 'string') {
+    try {
+      await deletePushSubscription(pushEndpoint);
+    } catch (e) {
+      console.error('로그아웃 중 알림 구독 해제 실패:', e);
+    }
+  }
+
   await signOutCurrentUser();
   redirect('/login');
 }

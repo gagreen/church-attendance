@@ -16,7 +16,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(188);
+select plan(212);
 
 -- 픽스처(postgres 권한): 학생 25명 전원의 출석 1건씩, 청소년부 1반·초등부 사랑반 주간 총평 1건씩
 insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
@@ -774,6 +774,109 @@ select results_eq(
 reset role;
 select ok(
   not has_function_privilege('anon', 'teacher_month_stats(date, uuid)', 'execute'), '교사 통계: anon 실행 불가');
+
+-- ===== 웹 푸시 구독·발송 기록·리마인드 설정 =====
+select set_config('test.p256dh', repeat('B', 87), true), set_config('test.auth', repeat('a', 22), true);
+
+-- 김교사: 저장·조회, 직접 insert·update 불가
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select lives_ok(
+  $$ select save_push_subscription('https://fcm.googleapis.com/fcm/send/kim', current_setting('test.p256dh'), current_setting('test.auth')) $$,
+  '푸시: 본인 구독 저장');
+select lives_ok(
+  $$ select save_push_subscription('https://web.push.apple.com/shared', current_setting('test.p256dh'), current_setting('test.auth')) $$,
+  '푸시: 두 번째 기기 저장');
+select is((select count(*) from push_subscriptions), 2::bigint, '푸시: 본인 구독 조회');
+select throws_ok(
+  $$ insert into push_subscriptions (endpoint, teacher_id, p256dh, auth)
+     values ('https://fcm.googleapis.com/fcm/send/x', auth.uid(), current_setting('test.p256dh'), current_setting('test.auth')) $$,
+  '42501', null, '푸시: 직접 insert 불가');
+select throws_ok(
+  $$ update push_subscriptions set teacher_id = '11111111-1111-1111-1111-111111111103' $$,
+  '42501', null, '푸시: 직접 update 불가');
+select throws_ok(
+  $$ select save_push_subscription('https://example.com/a', current_setting('test.p256dh'), current_setting('test.auth')) $$,
+  '23514', null, '푸시: 알려진 푸시 서비스가 아닌 호스트 거부');
+select throws_ok(
+  $$ select save_push_subscription('https://fcm.googleapis.com@10.0.0.1/a', current_setting('test.p256dh'), current_setting('test.auth')) $$,
+  '23514', null, '푸시: 사용자 정보로 위장한 호스트 거부');
+select throws_ok(
+  $$ select save_push_subscription('http://fcm.googleapis.com/a', current_setting('test.p256dh'), current_setting('test.auth')) $$,
+  '23514', null, '푸시: https가 아니면 거부');
+select throws_ok($$ select * from notification_log $$, '42501', null, '푸시: 발송 기록 조회 불가');
+select throws_ok(
+  $$ insert into notification_log (dedupe_key, teacher_id) values ('k', auth.uid()) $$,
+  '42501', null, '푸시: 발송 기록 쓰기 불가');
+
+-- 교회 관리자도 남의 구독은 보거나 지우지 못한다. 같은 기기에서 켜면 소유자가 바뀐다.
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select is((select count(*) from push_subscriptions), 0::bigint, '푸시: 남의 구독은 교회 관리자도 조회 불가');
+delete from push_subscriptions;
+reset role;
+select is((select count(*) from push_subscriptions), 2::bigint, '푸시: 남의 구독 삭제 불가');
+set local role authenticated;
+select save_push_subscription('https://web.push.apple.com/shared', current_setting('test.p256dh'), current_setting('test.auth'));
+select is((select count(*) from push_subscriptions), 1::bigint, '푸시: 같은 기기를 다른 계정이 켜면 새 소유자의 구독이 된다');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select is(
+  (select array_agg(endpoint) from push_subscriptions), array['https://fcm.googleapis.com/fcm/send/kim'],
+  '푸시: 이전 소유자에게서는 빠진다');
+delete from push_subscriptions;
+select is((select count(*) from push_subscriptions), 0::bigint, '푸시: 본인 구독 삭제');
+
+-- 차단 계정·anon
+select save_push_subscription('https://fcm.googleapis.com/fcm/send/kim', current_setting('test.p256dh'), current_setting('test.auth'));
+reset role;
+select set_config('request.jwt.claims', '', true);
+update teachers set is_active = false where id = '11111111-1111-1111-1111-111111111102';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select throws_ok(
+  $$ select save_push_subscription('https://fcm.googleapis.com/fcm/send/b', current_setting('test.p256dh'), current_setting('test.auth')) $$,
+  '42501', null, '푸시: 차단 계정은 저장 불가');
+select is((select count(*) from push_subscriptions), 0::bigint, '푸시: 차단 계정은 본인 구독도 조회 불가');
+reset role;
+select set_config('request.jwt.claims', '', true);
+update teachers set is_active = true where id = '11111111-1111-1111-1111-111111111102';
+select ok(
+  not has_function_privilege('anon', 'save_push_subscription(text, text, text)', 'execute'), '푸시: anon 저장 함수 실행 불가');
+select ok(
+  not has_table_privilege('anon', 'push_subscriptions', 'select') and not has_table_privilege('anon', 'notification_log', 'select'),
+  '푸시: anon 테이블 조회 불가');
+
+-- service_role: 발송에 필요한 조회와 기록만
+set local role service_role;
+select lives_ok(
+  $$ select count(*) from departments, teacher_departments, teachers, classes, teacher_classes, students, attendance,
+     class_weekly_reviews, push_subscriptions where false $$,
+  '푸시: service_role은 발송 대상 계산에 필요한 테이블 조회');
+select lives_ok(
+  $$ insert into notification_log (dedupe_key, teacher_id) values ('k', '11111111-1111-1111-1111-111111111102') $$,
+  '푸시: service_role은 발송 기록 쓰기');
+select throws_ok(
+  $$ update students set name = name $$, '42501', null, '푸시: service_role에 학생 쓰기 권한은 주지 않는다');
+reset role;
+
+-- 리마인드 총평 포함 설정: 부서 관리자만 수정(그 외는 0건 갱신)
+-- 앞 블록에서 교회 관리자로 바꾼 정부장을 초등부 관리자로 되돌리고 시작한다.
+select set_config('request.jwt.claims', '', true);
+update teachers set is_church_admin = false where id = '11111111-1111-1111-1111-111111111106';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+update departments set reminder_include_review = false;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
+update departments set reminder_include_review = false;
+reset role;
+select is(
+  (select count(*) from departments where not reminder_include_review), 0::bigint, '리마인드 설정: 교사·목사님은 수정 불가');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+update departments set reminder_include_review = false;
+reset role;
+select is(
+  (select array_agg(id) from departments where not reminder_include_review), array['66666666-6666-6666-6666-666666666602'::uuid],
+  '리마인드 설정: 부서 관리자는 자기 부서만 수정');
 
 select * from finish();
 rollback;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { setAgeDisplay, setShowLateButton, setTeachersCanViewAll } from '@/app/actions/teachers';
+import { setAgeDisplay, setReminderIncludeReview, setShowLateButton, setTeachersCanViewAll } from '@/app/actions/teachers';
 import type { DepartmentSettings } from '@/app/actions/settings';
 import { AGE_DISPLAY_LABELS, isAgeDisplay } from '@/lib/studentAge';
 import { SectionHeader, Toggle, useDepartmentId } from '@/components/shared/ui';
@@ -67,6 +67,20 @@ export function GlobalSettings({
             checked={values.showLateButton}
             disabled={savingKey === 'showLateButton'}
             onChange={(next) => change('showLateButton', next, (value) => setShowLateButton({ departmentId, value }))}
+          />
+        </li>
+        <li className="flex items-center justify-between gap-3 py-1 pl-3 pr-1">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">리마인드에 주간 총평 포함</p>
+            <p className="text-xs text-zinc-500">끄면 주일 미입력 알림이 출석만 확인하고, 총평이 비어 있어도 보내지 않습니다.</p>
+          </div>
+          <Toggle
+            label="리마인드에 주간 총평 포함"
+            checked={values.reminderIncludeReview}
+            disabled={savingKey === 'reminderIncludeReview'}
+            onChange={(next) =>
+              change('reminderIncludeReview', next, (value) => setReminderIncludeReview({ departmentId, value }))
+            }
           />
         </li>
         <li className="flex items-center justify-between gap-3 py-2 pl-3 pr-3">

@@ -64,6 +64,7 @@ export async function getMasterManagementData(): Promise<MasterManagementData> {
       teachersCanViewAll: department.teachersCanViewAll,
       showLateButton: department.showLateButton,
       ageDisplay: department.ageDisplay,
+      reminderIncludeReview: department.reminderIncludeReview,
     },
   };
 }
