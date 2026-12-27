@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { ClassOption } from '@/app/actions/attendance';
 import { Sheet } from './Sheet';
+import { useTerms } from './terms';
 
 export function ClassPicker({
   classOptions,
@@ -13,6 +14,7 @@ export function ClassPicker({
   classId: string;
   onChange: (classId: string) => void;
 }) {
+  const terms = useTerms();
   const [open, setOpen] = useState(false);
   const selectedLabel =
     classId === 'all' ? '전체' : (classOptions.find((c) => c.id === classId)?.name ?? '전체');
@@ -35,7 +37,7 @@ export function ClassPicker({
         </span>
       </button>
 
-      <Sheet open={open} onClose={() => setOpen(false)} title="반 선택">
+      <Sheet open={open} onClose={() => setOpen(false)} title={`${terms.class} 선택`}>
         <ul className="flex flex-col gap-1">
           <li>
             <button

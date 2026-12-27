@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { StatusCounts } from '@/app/actions/statistics';
 import { summarizeDashboard, type DashboardData, type TrendPoint } from '@/lib/statistics/dashboard';
+import { useTerms } from '@/components/shared/terms';
 
 // 통계 > 대시보드 탭(관리자 전용, docs/screens/admin-dashboard.md). PC(lg)의 그리드 배치가 기준이고,
 // lg 미만에서는 같은 블록을 한 열로 쌓는다.
@@ -125,6 +126,7 @@ function CountsLine({ counts }: { counts: StatusCounts }) {
 }
 
 export function DashboardScreen({ data, onOpenMonthly }: { data: DashboardData; onOpenMonthly: () => void }) {
+  const terms = useTerms();
   const s = summarizeDashboard(data);
   const weekRecorded = s.week && s.week.recordedCount > 0;
 
@@ -151,10 +153,10 @@ export function DashboardScreen({ data, onOpenMonthly }: { data: DashboardData; 
         <Card title="이번 주 입력">
           <p className={big}>
             {s.classesRecorded}
-            <span className="text-base font-normal text-zinc-500"> / {s.classesTotal}반</span>
+            <span className="text-base font-normal text-zinc-500"> / {s.classesTotal}{terms.class}</span>
           </p>
           <p className="mt-1 truncate text-xs text-zinc-500">
-            {s.missingClassNames.length === 0 ? '모든 반 입력 완료' : `미입력: ${s.missingClassNames.join(', ')}`}
+            {s.missingClassNames.length === 0 ? `모든 ${terms.class} 입력 완료` : `미입력: ${s.missingClassNames.join(', ')}`}
           </p>
         </Card>
       </div>
@@ -191,12 +193,12 @@ export function DashboardScreen({ data, onOpenMonthly }: { data: DashboardData; 
       <section className="rounded-xl border border-zinc-200 p-3 lg:p-4 dark:border-zinc-800" aria-labelledby="class-compare">
         <div className="flex items-baseline justify-between gap-2">
           <h2 id="class-compare" className="text-sm font-semibold">
-            반별 비교 — 이번 달
+            {terms.class}별 비교 — 이번 달
           </h2>
-          <p className="text-xs text-zinc-500">반을 누르면 월별 상세</p>
+          <p className="text-xs text-zinc-500">{terms.class}을 누르면 월별 상세</p>
         </div>
         {data.classes.length === 0 ? (
-          <p className="py-6 text-center text-sm text-zinc-400">조회할 수 있는 반이 없습니다.</p>
+          <p className="py-6 text-center text-sm text-zinc-400">조회할 수 있는 {terms.class}이 없습니다.</p>
         ) : (
           <ul className="mt-2 flex flex-col">
             {data.classes.map((c) => (

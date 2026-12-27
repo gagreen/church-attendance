@@ -27,8 +27,8 @@ export type AttendanceViewRow = {
   gradeLabel: string | null; // 선택한 날짜 기준 학년/나이(부서 표시 설정). null = 미지정
   status: AttendanceStatus | null; // null = 미체크
   comment: string | null;
-  // 다른 부서에서 옮겨 온 학생의 같은 날짜 기록이 이전 부서에 있음. 상태·코멘트는 비우고 읽기 전용으로 둔다
-  // ((date, student_id)가 유일해서 저장하면 이전 부서 기록을 덮어쓰게 된다).
+  // 같은 날짜 기록이 이전 부서나 볼 수 없는 반(재편성 전 반 등)에 있음. 상태·코멘트는 비우고 읽기 전용으로 둔다
+  // ((date, student_id)가 유일해서 저장하면 그 기록을 덮어쓰거나, RLS에 막혀 일괄 저장 전체가 실패한다).
   recordedInOtherDepartment: boolean;
 };
 
@@ -38,6 +38,7 @@ export type AttendanceInitialContext = {
   defaultClassId: string; // 'all' 또는 class id
   defaultDate: string;
   showLateButton: boolean; // 현재 부서 show_late_button — 상태 버튼·요약 바의 `지각` 표시 여부
+  showTeacherAttendance: boolean; // false면 교사 탭을 숨긴다
 };
 
 // 화면 최초 진입 시 컨텍스트 바 기본값. 로그인 직후 별도 화면 없이 이 화면으로 바로 들어오므로
@@ -59,6 +60,7 @@ export async function getAttendanceInitialContext(): Promise<AttendanceInitialCo
     defaultClassId,
     defaultDate: thisWeekSundayInKST(),
     showLateButton: teacher.department.showLateButton,
+    showTeacherAttendance: teacher.department.showTeacherAttendance,
   };
 }
 
@@ -150,7 +152,7 @@ export async function saveAttendanceComment(params: SaveAttendanceCommentParams)
 // app/api/attendance/flush(Route Handler)로 보낸다. docs/screens/attendance-input.md 참고.
 export type SaveAttendanceBatchParams = { date: string; entries: AttendanceBatchEntry[] };
 
-// skippedStudentIds: 같은 날짜에 이전 부서 기록이 있어 저장하지 않은 학생(나머지는 저장됨). 화면은 그 학생의 입력을 되돌린다.
+// skippedStudentIds: 같은 날짜에 이전 부서·볼 수 없는 반의 기록이 있어 저장하지 않은 학생(나머지는 저장됨). 화면은 그 학생의 입력을 되돌린다.
 export type BatchSaveResult = { ok: true; skippedStudentIds: string[] } | { ok: false; error: string };
 
 export async function saveAttendanceBatch(params: SaveAttendanceBatchParams): Promise<BatchSaveResult> {

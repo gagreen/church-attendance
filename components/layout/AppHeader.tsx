@@ -1,9 +1,8 @@
 import Link from 'next/link';
 import type { Teacher } from '@/lib/auth';
+import { TERMS } from '@/lib/terms';
 import { DepartmentPicker } from '@/components/layout/DepartmentPicker';
 import { SignOutButton } from '@/components/auth/SignOutButton';
-
-const ROLE_LABELS = { admin: '관리자', teacher: '교사', pastor: '목사님' } as const;
 
 const NAV_ITEMS = [
   { key: 'attendance', href: '/', label: '출석' },
@@ -20,13 +19,16 @@ export type AppNavKey = (typeof NAV_ITEMS)[number]['key'];
 type HeaderUser = Pick<Teacher, 'name' | 'role' | 'memberships'> & { department?: Teacher['department'] };
 
 export function AppHeader({ teacher, current, wide = false }: { teacher: HeaderUser; current: AppNavKey; wide?: boolean }) {
+  const terms = TERMS[teacher.department?.termPreset ?? 'school'];
+  const roleLabels = { admin: '관리자', teacher: terms.teacher, pastor: '목사님' };
+
   return (
     <header className="border-b border-zinc-200 dark:border-zinc-800">
       <div className={`mx-auto flex w-full max-w-3xl items-center justify-between px-4 py-3 ${wide ? 'lg:max-w-6xl' : ''}`}>
         <div>
           <p className="text-sm font-semibold">교회 출석 관리</p>
           <p className="text-xs text-zinc-500">
-            {teacher.name} · {ROLE_LABELS[teacher.role]} ·{' '}
+            {teacher.name} · {roleLabels[teacher.role]} ·{' '}
             <Link href="/account/password" className="underline hover:text-zinc-700 dark:hover:text-zinc-300">
               비밀번호 변경
             </Link>

@@ -8,6 +8,8 @@
 
 > `교사` 탭(`?view=teacher`)은 교사 월간 출석률이다(`대시보드 | 주별 | 월별 | 교사`) — [teacher-attendance.md](teacher-attendance.md#통계엑셀이력--0015_teacher_statisticssql).
 
+> 통계는 **활성 반만** 집계한다. 목장 재편성으로 비활성화한 지난 목장은 표·합계·통계 엑셀에 나오지 않고, 과거 기록은 출석 기록 엑셀과 학생 상세에서 확인한다. `교사` 탭은 부서 설정으로 숨길 수 있고, 화면·엑셀의 `반`·`학생` 등은 부서 용어를 따른다 — [multi-department.md](multi-department.md#청년부).
+
 ## 화면 목적
 
 반별/학생별 월간 출석 현황을 집계해서 보여주고, 통계 리포트를 엑셀로 내보낸다. 그날그날의 입력은 [출석 입력 화면](attendance-input.md), 개별 학생 이력은 [학생 상세 화면](student-detail.md)이 담당하고, 이 화면은 "집계"만 다룬다.

@@ -9,6 +9,7 @@ import {
   type TeacherAttendanceBatchEntry,
   type TeacherAttendanceRow,
 } from '@/app/actions/teacherAttendance';
+import { useTerms } from '@/components/shared/terms';
 import { TeacherRow } from './TeacherRow';
 import { registerAttendanceBeaconFlush, usePendingAttendance } from './usePendingAttendance';
 
@@ -28,6 +29,7 @@ export function TeacherAttendancePanel({
   showLateButton: boolean;
   header: ReactNode;
 }) {
+  const terms = useTerms();
   const [rows, setRows] = useState<TeacherAttendanceRow[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [commentOpenIds, setCommentOpenIds] = useState<Set<string>>(new Set());
@@ -140,7 +142,7 @@ export function TeacherAttendancePanel({
     }
     if (
       missing.length > 0 &&
-      !window.confirm(`입력하지 않은 교사 ${missing.length}명을 모두 결석으로 저장할까요?`)
+      !window.confirm(`입력하지 않은 ${terms.teacher} ${missing.length}명을 모두 결석으로 저장할까요?`)
     )
       return;
 
@@ -226,7 +228,7 @@ export function TeacherAttendancePanel({
 
         {loadState === 'error' && (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-red-100 bg-red-50 p-6 text-center text-sm text-red-700 dark:border-red-950/40 dark:bg-red-950/20 dark:text-red-300">
-            <p>교사 출석 목록을 불러오지 못했습니다.</p>
+            <p>{terms.teacher} 출석 목록을 불러오지 못했습니다.</p>
             <button
               type="button"
               onClick={() => load(date)}
@@ -238,7 +240,7 @@ export function TeacherAttendancePanel({
         )}
 
         {loadState === 'ready' && rows.length === 0 && (
-          <p className="py-8 text-center text-sm text-zinc-400">출석을 관리할 교사가 없습니다.</p>
+          <p className="py-8 text-center text-sm text-zinc-400">출석을 관리할 {terms.teacher}가 없습니다.</p>
         )}
 
         {rows.length > 0 && (

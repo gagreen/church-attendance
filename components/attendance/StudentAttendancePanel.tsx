@@ -10,6 +10,7 @@ import {
   type AttendanceStatus,
   type AttendanceViewRow,
 } from '@/app/actions/attendance';
+import { useTerms } from '@/components/shared/terms';
 import { NewcomerSheet } from './NewcomerSheet';
 import { StudentRow } from './StudentRow';
 import { registerAttendanceBeaconFlush, usePendingAttendance } from './usePendingAttendance';
@@ -18,7 +19,6 @@ import { WeeklyReviewPanel } from './WeeklyReviewPanel';
 type LoadState = 'loading' | 'ready' | 'error';
 
 const FLUSH_BEACON_URL = '/api/attendance/flush';
-const EXPORT_SWITCHED_MESSAGE = '반이나 날짜가 바뀌어 내보내기를 중단했습니다.';
 
 // 학생 탭. 탭·반·날짜 선택은 부모(AttendanceScreen)가 갖고, 컨텍스트 바는 `header`로 받아 요약 바와 함께
 // 하나의 sticky 영역으로 그린다.
@@ -39,6 +39,7 @@ export function StudentAttendancePanel({
   date: string;
   header: ReactNode;
 }) {
+  const terms = useTerms();
   const [rows, setRows] = useState<AttendanceViewRow[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [commentOpenIds, setCommentOpenIds] = useState<Set<string>>(new Set());
@@ -95,10 +96,10 @@ export function StudentAttendancePanel({
     dateRef.current = date;
   }, [date]);
 
-  // 이전 부서 기록이 있어 서버가 저장하지 않은 학생: 낙관적으로 바꾼 표시를 되돌리고 읽기 전용으로 바꾼다.
+  // 이전 부서·볼 수 없는 반의 기록이 있어 서버가 저장하지 않은 학생: 낙관적으로 바꾼 표시를 되돌리고 읽기 전용으로 바꾼다.
   const markSkipped = useCallback((targetDate: string, skippedIds: string[]) => {
     if (skippedIds.length === 0) return;
-    showToast(`이전 부서에서 이미 기록된 학생 ${skippedIds.length}명은 저장하지 않았습니다.`);
+    showToast(`이전 부서·${terms.class}에서 이미 기록된 ${terms.student} ${skippedIds.length}명은 저장하지 않았습니다.`);
     if (targetDate !== dateRef.current) return;
     const skipped = new Set(skippedIds);
     setRows((current) =>
@@ -106,7 +107,7 @@ export function StudentAttendancePanel({
         skipped.has(r.studentId) ? { ...r, status: null, comment: null, recordedInOtherDepartment: true } : r
       )
     );
-  }, []);
+  }, [terms]);
 
   // 지금까지 쌓인 변경분을 입력한 날짜별로 서버에 보낸다. 실패해도 로컬 입력(rows)은 그대로 두고 버퍼에
   // 남겨서 다음 플러시 시점에 다시 시도한다 — 반/날짜를 바꾸거나 화면을 벗어나는 순간 되돌리면 교사가 방금
@@ -223,15 +224,16 @@ export function StudentAttendancePanel({
       // 반/날짜 전환이나 탭 이탈은 조회 요청 번호를 바꾼다.
       const startedAt = requestId.current;
       const switched = () => requestId.current !== startedAt;
+      const switchedMessage = `${terms.class}이나 날짜가 바뀌어 내보내기를 중단했습니다.`;
 
       if (!(await flushPending())) return; // 실패 안내는 flushPending이 띄운다
-      if (switched()) return showToast(EXPORT_SWITCHED_MESSAGE);
+      if (switched()) return showToast(switchedMessage);
 
       const res = await fetch(`/attendance/export?classId=${encodeURIComponent(classId)}&date=${date}`);
       // 세션이 만료되면 로그인 화면(200)으로 리다이렉트되므로 함께 거른다.
       if (!res.ok || res.redirected) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
-      if (switched()) return showToast(EXPORT_SWITCHED_MESSAGE);
+      if (switched()) return showToast(switchedMessage);
 
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -333,7 +335,7 @@ export function StudentAttendancePanel({
         )}
 
         {loadState === 'ready' && rows.length === 0 && (
-          <p className="py-8 text-center text-sm text-zinc-400">학생이 없습니다.</p>
+          <p className="py-8 text-center text-sm text-zinc-400">{terms.student}이 없습니다.</p>
         )}
 
         {rows.length > 0 && (

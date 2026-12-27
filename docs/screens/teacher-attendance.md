@@ -4,6 +4,8 @@
 
 > **부서 확대(0012) 반영**: 교사 출석은 부서별로 기록하고 부서 소속(`teacher_departments`) id(`member_id`)에 연결한다. 초대(`invite_id`)·`초대 대기` 칩·초대 취소 시 기록 삭제는 없어졌고, 관리자가 미리 등록한 로그인 전(사전 등록) 교사가 `로그인 전` 표시로 대상에 포함된다 — [multi-department.md](multi-department.md).
 
+> **탭 숨김(0019)**: 부서 설정 `show_teacher_attendance`를 끄면 출석 입력과 통계의 `교사` 탭이 사라지고 `/statistics?view=teacher`는 대시보드를 연다. 표시만 제어하며 기록·권한·이력 화면은 그대로다. 청년부는 리더 출석을 청년 출석으로 세므로 끈다 — [multi-department.md](multi-department.md#청년부).
+
 ## 확정된 결정
 
 | 항목 | 결정 |

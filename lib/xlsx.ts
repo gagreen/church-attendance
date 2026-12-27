@@ -3,6 +3,7 @@ import { formatMonthLabel } from '@/lib/date';
 import type { AttendanceExportRow } from '@/lib/db/attendanceExport';
 import type { ClassStatisticsResult } from '@/lib/db/statistics';
 import type { TeacherStat, TeacherStatisticsResult } from '@/lib/db/teacherStatistics';
+import type { Terms } from '@/lib/terms';
 
 // 엑셀 산출물 생성 공통 헬퍼. 화면 조회 결과를 그대로 시트로 옮기기만 하고 집계는 다시 계산하지 않는다.
 // SheetJS(xlsx)는 npm 배포판에 미패치 취약점이 있어 쓰지 않는다(AGENTS.md).
@@ -27,7 +28,8 @@ const NO_RECORD = '-'; // 기록이 0건이라 출석률을 정의할 수 없음
 export type StatisticsWorkbookOptions = {
   month: string; // YYYY-MM
   selectedClassName: string | null; // 학생별 시트에 쓸 반 이름 (전체면 null)
-  ageHeader: string; // 학생별 시트의 학년/나이/개월 수 열 이름(부서 표시 설정)
+  ageHeader: string; // 학생별 시트의 학년/나이/개월 수/기수 열 이름(부서 표시 설정)
+  terms: Terms;
 };
 
 export async function buildStatisticsWorkbook(
@@ -37,9 +39,9 @@ export async function buildStatisticsWorkbook(
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
 
-  const summary = workbook.addWorksheet(sheetName(`반별 요약 ${formatMonthLabel(options.month)}`));
+  const summary = workbook.addWorksheet(sheetName(`${options.terms.class}별 요약 ${formatMonthLabel(options.month)}`));
   summary.columns = [
-    { header: '반', key: 'className', width: 14 },
+    { header: options.terms.class, key: 'className', width: 14 },
     { header: RATE_HEADER, key: 'rate', width: 11 },
     { header: '출석', key: 'present', width: 8 },
     { header: '지각', key: 'late', width: 8 },
@@ -63,8 +65,8 @@ export async function buildStatisticsWorkbook(
   }
 
   if (result.students) {
-    const label = options.selectedClassName ?? '선택 반';
-    const detail = workbook.addWorksheet(sheetName(`학생별 ${label}`));
+    const label = options.selectedClassName ?? `선택 ${options.terms.class}`;
+    const detail = workbook.addWorksheet(sheetName(`${options.terms.student}별 ${label}`));
     detail.columns = [
       { header: '이름', key: 'name', width: 14 },
       { header: options.ageHeader, key: 'age', width: 10 },
@@ -101,15 +103,15 @@ const KST_DATE_TIME = new Intl.DateTimeFormat('sv-SE', {
 }); // 'YYYY-MM-DD HH:mm'
 
 // 출석 기록 원본. 기록이 없으면 헤더만 있는 시트가 된다.
-export async function buildAttendanceWorkbook(rows: AttendanceExportRow[]): Promise<ArrayBuffer> {
+export async function buildAttendanceWorkbook(rows: AttendanceExportRow[], terms: Terms): Promise<ArrayBuffer> {
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
 
   const sheet = workbook.addWorksheet('출석 기록');
   sheet.columns = [
     { header: '날짜', key: 'date', width: 12 },
-    { header: '반', key: 'className', width: 14 },
-    { header: '학생', key: 'studentName', width: 14 },
+    { header: terms.class, key: 'className', width: 14 },
+    { header: terms.student, key: 'studentName', width: 14 },
     { header: '상태', key: 'status', width: 8 },
     { header: '코멘트', key: 'comment', width: 40 },
     { header: '최종수정시각', key: 'lastModifiedAt', width: 18 },
@@ -127,14 +129,17 @@ export async function buildAttendanceWorkbook(rows: AttendanceExportRow[]): Prom
   return buffer as ArrayBuffer;
 }
 
-export async function buildTeacherStatisticsWorkbook(result: TeacherStatisticsResult): Promise<ArrayBuffer> {
+export async function buildTeacherStatisticsWorkbook(
+  result: TeacherStatisticsResult,
+  terms: Terms
+): Promise<ArrayBuffer> {
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
 
-  const sheet = workbook.addWorksheet('교사 통계');
+  const sheet = workbook.addWorksheet(`${terms.teacher} 통계`);
   sheet.columns = [
     { header: '이름', key: 'name', width: 14 },
-    { header: '담당 반', key: 'classes', width: 20 },
+    { header: `담당 ${terms.class}`, key: 'classes', width: 20 },
     { header: RATE_HEADER, key: 'rate', width: 11 },
     { header: '출석', key: 'present', width: 8 },
     { header: '지각', key: 'late', width: 8 },

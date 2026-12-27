@@ -12,6 +12,7 @@ import {
   type TeacherStatisticsResult,
 } from '@/lib/db/teacherStatistics';
 import { isUuid } from '@/lib/masterValidation';
+import type { TermPreset } from '@/lib/terms';
 
 export type { TeacherStatisticsResult } from '@/lib/db/teacherStatistics';
 
@@ -28,6 +29,7 @@ export type TeacherDetailResult = {
   history: TeacherHistoryRow[];
   summary: StatusCounts;
   showLateButton: boolean;
+  termPreset: TermPreset;
 };
 
 // year 생략 시 최신 기록 연도. 현재 부서의 출석 대상 명단에 없는 id(다른 부서·비활성·역할 변경 포함)는 null이다.
@@ -55,5 +57,6 @@ export async function getTeacherDetail(params: { memberId: string; year?: number
     history,
     summary,
     showLateButton: user.department.showLateButton,
+    termPreset: user.department.termPreset,
   };
 }

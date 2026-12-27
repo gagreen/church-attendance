@@ -56,8 +56,9 @@ export async function withCurrentClasses<T extends { studentId: string; classId:
   return entries.map((e) => ({ ...e, classId: classOf.get(e.studentId)! }));
 }
 
-// 출석 입력 화면의 저장은 학생의 현재 부서 기록만 다룬다. 다른 부서에서 옮겨 온 학생에게 같은 날짜의 이전 부서
-// 기록이 있으면 (date, student_id) 유일 제약 때문에 저장이 그 기록을 덮어쓰게 되므로, 그 학생만 빼고 나머지를 저장한다.
+// 출석 입력 화면의 저장은 학생의 현재 부서에서 호출자가 볼 수 있는 기록만 다룬다. 같은 날짜 기록이 이전 부서에 있으면
+// (date, student_id) 유일 제약 때문에 저장이 그 기록을 덮어쓰고, 볼 수 없는 반(재편성 전 반 등)에 있으면 RLS가 일괄 저장
+// 전체를 거부하므로, 그 학생만 빼고 나머지를 저장한다.
 export async function splitRecordedElsewhere<T extends { studentId: string }>(
   date: string,
   entries: T[]

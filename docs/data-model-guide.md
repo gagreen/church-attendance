@@ -21,7 +21,7 @@
 
 ## 테이블 스키마
 
-`0018_newcomer_class.sql` 적용 후 기준. 부서는 반에 붙고(`classes.department_id`), 학생·출석·메모·총평은 반을 통해 부서가 정해진다. 부서를 직접 갖는 것은 반에 종속되지 않는 교사 소속·교사 출석·부서 설정뿐이다. 설계: [multi-department.md](screens/multi-department.md).
+`0019_youth_department.sql` 적용 후 기준. 부서는 반에 붙고(`classes.department_id`), 학생·출석·메모·총평은 반을 통해 부서가 정해진다. 부서를 직접 갖는 것은 반에 종속되지 않는 교사 소속·교사 출석·부서 설정뿐이다. 설계: [multi-department.md](screens/multi-department.md).
 
 ```sql
 -- teachers: 로그인한 사용자(계정). 행이 있다는 것만으로는 아무 권한도 없다 — 권한은 teacher_departments가 준다.
@@ -41,9 +41,11 @@ create table departments (
   name text not null,                               -- unique index는 lower(btrim(name)) 기준
   sort_order integer not null default 0,
   is_active boolean not null default true,
-  age_display text not null default 'grade' check (age_display in ('grade', 'age', 'months')),
+  age_display text not null default 'grade' check (age_display in ('grade', 'age', 'months', 'cohort')), -- cohort = 기수(0019)
   teachers_can_view_all boolean not null default true,
   show_late_button boolean not null default true,
+  show_teacher_attendance boolean not null default true, -- false면 출석·통계 화면의 교사 탭을 숨긴다(0019)
+  term_preset text not null default 'school' check (term_preset in ('school', 'youth')), -- 화면 용어(0019)
   updated_by uuid references teachers(id),
   updated_at timestamptz not null default now(),
   created_at timestamptz not null default now()
@@ -58,6 +60,7 @@ create table teacher_departments (
   email text check (email = lower(btrim(email))),   -- 첫 로그인 자동 연결용(선택)
   role text not null check (role in ('admin', 'teacher', 'pastor')),
   is_active boolean not null default true,          -- 부서 단위 비활성화(부서 관리자)
+  student_id uuid unique references students(id),   -- 리더 본인의 학생(청년) 행(0019)
   created_at timestamptz not null default now(),
   unique (teacher_id, department_id),
   constraint teacher_departments_pending_role check (teacher_id is not null or role = 'teacher')
@@ -173,11 +176,13 @@ create table class_review_replies (
 - `teachers.is_church_admin`: 교회 관리자. 모든 부서에서 `admin`으로 취급되고, 소속이 없어도 앱에 들어올 수 있고, 모든 활성 부서를 헤더에서 골라 들어간다. 활성 교회 관리자는 최소 1명(`teachers_guard_last_church_admin_trigger`, `last_active_church_admin` 예외). 같은 트리거가 본인 계정 차단도 거부한다(`cannot_block_self`).
 - `teachers.is_active`: 계정 차단(스팸 계정 숨김 등). 차단되면 소속이 있어도 모든 헬퍼가 권한 없음으로 판단한다. 부서 단위 비활성화는 `teacher_departments.is_active`로 한다(0012 이관 때 기존 비활성 교사는 소속 비활성으로 옮기고 계정은 활성으로 되돌렸다).
 - 사전 등록(`teacher_departments.teacher_id is null`): 부서 관리자가 아직 로그인하지 않은 교사를 이름(+이메일 선택)으로 등록한 행. 즉시 교사 출석 대상이 되지만 권한은 없다. 그 이메일로 첫 로그인하면 `register_self()`가 `teacher_id`를 채워 연결한다. 이메일이 없거나 다른 이메일로 로그인한 경우 `link_pending_member()`로 수동 연결한다. 사전 등록은 `teacher` 역할만 허용한다.
-- 소속을 비활성화해도 `teacher_classes` 매핑은 남긴다. 비활성 소속은 `dept_role`이 권한을 주지 않으므로 매핑이 남아도 접근할 수 없고, 다시 켜면 담당 반이 그대로 돌아온다. 출석 기록이 있는 소속은 지울 수 없다(`teacher_attendance.member_id` on delete restrict) — 비활성화한다.
-- `departments`의 이름·순서·활성 여부는 교회 관리자만 바꾼다(트리거 `church_admin_only`). 비활성 부서의 소속은 아무 권한도 없고(`dept_role`), 활성 부서 소속이 없으면 배정 대기로 본다. 교회 관리자 권한은 부서 활성 여부와 무관하다. 부서 관리자는 설정 컬럼(`teachers_can_view_all`·`show_late_button`·`age_display`)만 바꾼다.
+- 소속을 비활성화해도 `teacher_classes` 매핑은 남긴다. 비활성 소속은 `dept_role`이 권한을 주지 않으므로 매핑이 남아도 접근할 수 없고, 다시 켜면 담당 반이 그대로 돌아온다(학생과 연결된 교사는 그 학생의 현재 반으로 맞춘다). 출석 기록이 있는 소속은 지울 수 없다(`teacher_attendance.member_id` on delete restrict) — 비활성화한다.
+- `departments`의 이름·순서·활성 여부는 교회 관리자만 바꾼다(트리거 `church_admin_only`). 비활성 부서의 소속은 아무 권한도 없고(`dept_role`), 활성 부서 소속이 없으면 배정 대기로 본다. 교회 관리자 권한은 부서 활성 여부와 무관하다. 부서 관리자는 설정 컬럼(`teachers_can_view_all`·`show_late_button`·`age_display`·`show_teacher_attendance`·`term_preset`)만 바꾼다.
 - `departments.teachers_can_view_all`: 부서 단위 일괄 스위치(기존 `app_settings`에서 이동). 판단은 RLS(`can_access_class`)가 한 곳에서 한다. 교사별 개별 설정은 두지 않는다.
 - `classes.is_newcomer`: 출석 입력 화면의 새가족 추가가 학생을 넣는 반. 부서 생성 시 트리거(`departments_create_newcomer_class_trigger`)가 `새가족`이라는 이름으로 만들고, 기존 부서는 `0018`이 이름이 `새가족`·`새친구`인 반을 지정하거나 새로 만들었다. 이름은 바꿀 수 있으므로 이름이 아니라 이 컬럼으로 찾는다. 비활성화는 트리거(`classes_keep_newcomer_active_trigger`, `newcomer_class_must_be_active`)가 막고, authenticated는 이 컬럼을 update할 수 없다.
-- `students.birth_date`·`grade_offset`: 학년·나이는 저장하지 않고 앱(`lib/studentAge.ts`)이 조회 기준일로 계산한다 — 진급은 매년 1월 첫 주일, 학년 = 학년도 − 출생연도 − 6 + `grade_offset`(+1 = 빠른 년생, −1 = 유급·유예). 표시 방식(학년/나이/개월 수)은 부서 `age_display`가 정한다. `birth_date`가 없으면 기존 `grade`로 폴백 표시한다(`grade`는 읽기 전용, 생년월일 입력이 끝나면 그 시점의 다음 번호 마이그레이션에서 삭제).
+- `departments.show_teacher_attendance`·`term_preset`: 표시 전용 설정. 기록·권한·통계 함수에는 영향이 없다. 용어 두 벌은 `lib/terms.ts`에 있다(`school` = 반·교사·학생, `youth` = 목장·리더·청년).
+- `teacher_departments.student_id`: 청년부 리더는 출석 대상인 청년이기도 해서 소속과 학생 행을 연결한다. 한 학생은 한 소속에만 연결되고(unique), 연결할 때 그 학생의 반이 소속 부서 반이어야 한다(트리거 `teacher_departments_check_student_trigger`, `student_not_in_department`). 연결한 뒤 학생만 다른 부서로 옮기면 연결은 남지만 재편성에서 무시된다.
+- `students.birth_date`·`grade_offset`: 학년·나이는 저장하지 않고 앱(`lib/studentAge.ts`)이 조회 기준일로 계산한다 — 진급은 매년 1월 첫 주일, 학년 = 학년도 − 출생연도 − 6 + `grade_offset`(+1 = 빠른 년생, −1 = 유급·유예). 표시 방식(학년/나이/개월 수/기수)은 부서 `age_display`가 정한다. `birth_date`가 없으면 기존 `grade`로 폴백 표시한다(`grade`는 읽기 전용, 생년월일 입력이 끝나면 그 시점의 다음 번호 마이그레이션에서 삭제).
 - `students`의 추가 개인정보 8개(`school`~`baptism`): 조회·쓰기 범위는 `students` 행과 같다. 이름+생년월일 unique 제약은 없다 — 동명이인·같은 생일이 있을 수 있어 일괄 등록의 같은 학생 판단은 앱(`lib/studentImport.ts`)이 한다. 설계: [student-import.md](screens/student-import.md).
 
 - `attendance` unique `(date, student_id)`: 같은 학생이 같은 날 두 번 기록되는 것을 DB가 막는다. 저장 로직은 "있으면 update, 없으면 insert"가 아니라 `upsert(onConflict: 'date,student_id')`로 짠다 — 두 교사가 동시에 같은 학생·같은 날짜를 저장해도 경합 없이 하나로 수렴한다.
@@ -223,8 +228,8 @@ create table class_review_replies (
 
 | 테이블 | insert | update 컬럼 | delete |
 | --- | --- | --- | --- |
-| `departments` | — (`create_department`) | name, is_active, age_display, teachers_can_view_all, show_late_button, updated_by | — |
-| `teacher_departments` | — (함수) | name, email, role, is_active | O |
+| `departments` | — (`create_department`) | name, is_active, age_display, teachers_can_view_all, show_late_button, show_teacher_attendance, term_preset, updated_by | — |
+| `teacher_departments` | — (함수) | name, email, role, is_active, student_id | O |
 | `teachers` | — (`register_self`) | is_active, is_church_admin | — |
 | `classes` | O | name, is_active | — |
 | `teacher_classes` | O | — | O |
@@ -237,7 +242,13 @@ create table class_review_replies (
 
 함수: `register_self()`(로그인마다 호출 — 본인 계정 행 생성 + 이메일로 사전 등록 연결), `list_unassigned_users()`(부서·교회 관리자만, 활성 소속 없는 사용자의 id·이름·현재 확인된 Auth 이메일·가입 시각), `add_department_member(dept, name, email, role)`(이미 로그인한 이메일이면 연결된 소속 `'linked'`, 아니면 사전 등록 `'pending'`), `link_pending_member(member, user)`(사전 등록을 배정 대기 사용자에게 수동 연결), `assign_unassigned_user(dept, user, role)`(배정 대기 목록에서 고른 사용자를 사용자 id로 추가 — 이메일로 다시 찾지 않는다), `list_attendance_teachers(dept)`(교사 출석 대상 명단 — 소속 id·이름·담당 반·로그인 전 여부만), `list_teacher_names(ids)`(호출자가 볼 수 있는 총평·답글·메모의 작성자 이름만), `create_department(name)`·`move_department(dept, direction)`(교회 관리자 전용, 부서 추가 시 맨 뒤 순서 할당과 한 칸 이동을 같은 advisory lock 안의 한 트랜잭션에서 처리 — 이동 후 전체 순서를 0..n-1로 다시 매긴다), `students_recorded_elsewhere(date, student_ids)`(호출자가 현재 반 출석을 쓸 수 있는(`can_view_class`) 학생 중 같은 날짜에 다른 부서 반으로 기록된 출석이 있는 학생 id만 — 반 이동 학생의 이전 부서 기록을 출석 입력에서 덮어쓰지 않게 하는 판정용, 이전 부서·상태·코멘트는 주지 않음), `add_newcomer(dept, name, birth_date, date, allow_duplicate)`(`0018`, 그 부서의 관리자·교사·목사님 — 새가족 반에 학생을 등록하고 그 날짜를 `출석`으로 기록, 한 트랜잭션. 같은 부서에 같은 이름(대소문자·앞뒤 공백 무시, 비활성 포함)의 학생이 있고 `allow_duplicate`가 false면 저장하지 않고 null. 부서 단위 advisory lock으로 동시 추가를 직렬화), `can_reset_password(target)`(`0013`, 관리자 임시 비밀번호 재설정 판정 — 호출자 세션 기준 boolean만. 본인·차단 계정·계정 행 없는 대상은 false, 활성 교회 관리자는 그 외 모두 true, 부서 관리자는 대상이 교회 관리자가 아니고 활성 부서의 활성 소속이 1개 이상이며 그중 관리자 소속이 없고 전부가 호출자가 관리하는(`dept_role = 'admin'`) 부서일 때만 true. 실제 재설정은 앱 서버가 true일 때만 서비스 키로 Auth admin API를 부른다). 연결은 그 시점 `auth.users`의 확인된 이메일(소문자, `email_confirmed_at` not null)과 활성 계정 기준이며, 차단된 계정은 자동·이메일 연결하지 않는다. 마지막 교회 관리자 보호 트리거는 `pg_advisory_xact_lock`으로 동시 해제를 직렬화한다. 통계 함수 `class_month_stats(month, dept)`·`student_month_stats(class, month, dept)`·`attendance_trend(from, to, unit, dept)`는 security invoker라 호출자 RLS가 그대로 적용되고, 반 목록은 부서와 `can_view_class`로 거른다. `teacher_month_stats(month, dept)`(`0015`)도 security invoker이고, 활성 교사 소속(`is_attendance_member`)의 기록만 교사별 행과 부서 합계 행(`member_id` null)으로 집계한다.
 
-정책을 추가/수정할 때마다 교사·관리자·목사님·배정 대기 계정으로, 그리고 `teachers_can_view_all`을 켠 상태/끈 상태 양쪽에서 실제 조회·쓰기 동작을 확인한다 — RLS는 조건을 하나만 잘못 걸어도 "테이블은 있는데 아무것도 안 보이는" 문제가 조용히 발생한다. 핵심 케이스는 `supabase/tests/rls.test.sql`에 있다.
+`0019`에서 바뀌거나 더해진 함수:
+
+- `students_recorded_elsewhere(date, student_ids)`: 다른 부서 반으로 기록된 학생에 더해, 기록의 반을 호출자가 볼 수 없는(`can_view_class`가 false) 학생도 돌려준다. 담당 반만 보는 교사가 재편성·반 이동 전 기록을 덮어쓰려다 일괄 저장 전체가 RLS에 막히는 것을 피한다.
+- `update_department_member(member, patch)`: 로그인한 소속의 활성·역할·학생 연결·담당 반을 한 트랜잭션에서 바꾼다(하나라도 실패하면 아무것도 바뀌지 않는다). `patch`는 `{"is_active", "role", "student_id", "class_ids"}` 중 바꿀 것만 담는다. 결과가 활성 `teacher`이고 이 부서의 활성 학생과 연결돼 있으면 담당 반은 그 학생의 반 하나가 된다. 결과가 비활성이면 연결만 저장하고, 다시 활성화할 때 담당 반을 맞춘다. 비활성 소속에 담당 반을 더하면 `member_inactive`, 로그인 전 소속에 연결·담당 반을 주면 `member_not_logged_in`이다. security invoker이고, 그 부서 `admin`이 아니면 `member_not_found`다.
+- `reorganize_classes(dept, groups)`: 목장(반) 재편성. `groups`는 `[{"name", "student_ids"}]`. 새 반 생성 → 학생 이동 → 옛 반 비활성화 → 연결된 활성 `teacher` 소속의 담당 반을 본인 반 하나로 교체를 한 트랜잭션에서 한다. `attendance`는 건드리지 않는다. security invoker라 기존 RLS가 쓰기를 막고, 그 부서 `admin`이 아니면 `forbidden`이다. 부서의 활성 학생이 빠지거나(`missing_student`, 비활성 반에 남은 활성 학생 포함) 두 번 배정되거나(`duplicate_student`) 다른 부서·비활성 학생이 섞이거나(`invalid_student`) 반 이름이 겹치면 전체를 취소한다. 새가족 반(`classes.is_newcomer`가 있는 스키마)은 비활성화하지 않고, 그 반 학생의 배정은 선택이다.
+
+정책을 추가/수정할 때마다 교사·관리자·목사님·배정 대기 계정으로, 그리고 `teachers_can_view_all`을 켠 상태/끈 상태 양쪽에서 실제 조회·쓰기 동작을 확인한다 — RLS는 조건을 하나만 잘못 걸어도 "테이블은 있는데 아무것도 안 보이는" 문제가 조용히 발생한다. 핵심 케이스는 `supabase/tests/rls.test.sql`에 있고, 청년부(리더 연결·재편성·읽기 전용 판정)는 `supabase/tests/youth.test.sql`에 있다.
 
 ## 마이그레이션 관리
 
@@ -250,6 +261,8 @@ create table class_review_replies (
 
 - "현재 이 반 학생 목록"이 필요하면 `students.class_id`로 조회.
 - "이 반의 과거 출석 이력"이 필요하면 `attendance.class_id`로 조회 (반이 바뀌기 전 학생의 기록도 그 반에 남아 있어야 정확함).
+
+목장 재편성(`reorganize_classes`)도 같은 원칙이다. 재편성마다 새 반을 만들고 옛 반을 비활성화하므로 과거 기록은 당시 목장에 남는다. 통계 함수는 활성 반만 집계해 지난 목장은 통계에 나오지 않고, 출석 기록 엑셀과 학생 상세에서 확인한다.
 
 ## 엑셀 내보내기 쿼리 가이드
 

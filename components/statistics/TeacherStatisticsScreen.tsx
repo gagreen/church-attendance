@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { getTeacherStatistics, type TeacherStatisticsResult } from '@/app/actions/teacherStatistics';
+import { useTerms } from '@/components/shared/terms';
 import { addMonths, formatMonthLabel } from '@/lib/date';
 import { CountsLine, formatRate } from './MonthlyStatisticsScreen';
 
@@ -16,6 +17,7 @@ export function TeacherStatisticsScreen({
   currentMonth: string;
   initialResult: TeacherStatisticsResult;
 }) {
+  const terms = useTerms();
   const [month, setMonth] = useState(currentMonth);
   const [result, setResult] = useState(initialResult);
   const [loadState, setLoadState] = useState<LoadState>('ready');
@@ -49,7 +51,7 @@ export function TeacherStatisticsScreen({
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download = `교사출석통계_${month}.xlsx`;
+      a.download = `${terms.teacher}출석통계_${month}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -92,7 +94,7 @@ export function TeacherStatisticsScreen({
       <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-3">
         {loadState === 'error' ? (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-red-100 bg-red-50 p-6 text-center text-sm text-red-700 dark:border-red-950/40 dark:bg-red-950/20 dark:text-red-300">
-            <p>교사 통계를 불러오지 못했습니다.</p>
+            <p>{terms.teacher} 통계를 불러오지 못했습니다.</p>
             <button
               type="button"
               onClick={() => changeMonth(month)}
@@ -111,7 +113,7 @@ export function TeacherStatisticsScreen({
             </p>
 
             {teachers.length === 0 ? (
-              <p className="py-6 text-center text-sm text-zinc-400">교사가 없습니다.</p>
+              <p className="py-6 text-center text-sm text-zinc-400">{terms.teacher}가 없습니다.</p>
             ) : (
               <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
                 {teachers.map((t) => (
@@ -124,7 +126,7 @@ export function TeacherStatisticsScreen({
                         <span className="min-w-0 text-sm font-medium">
                           {t.teacherName}
                           <span className="ml-1.5 text-xs font-normal text-zinc-500">
-                            {t.classNames.join(', ') || '담당 반 없음'}
+                            {t.classNames.join(', ') || `담당 ${terms.class} 없음`}
                             {t.isPending && ' · 로그인 전'}
                           </span>
                         </span>

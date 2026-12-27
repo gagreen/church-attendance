@@ -11,6 +11,7 @@ import {
 } from '@/app/actions/weeklyReview';
 import { addDays, formatDateDotted, formatDateLabel, formatDateTimeLabel, thisWeekSundayInKST } from '@/lib/date';
 import { ClassPicker } from '@/components/shared/ClassPicker';
+import { useTerms } from '@/components/shared/terms';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -33,6 +34,7 @@ export function WeeklyOverviewScreen({
   isPastor: boolean;
 }) {
   const thisWeek = thisWeekSundayInKST();
+  const terms = useTerms();
   const [classId, setClassId] = useState('all');
   const [weekStart, setWeekStart] = useState(initialContext.defaultWeekStart);
   const [result, setResult] = useState(initialResult);
@@ -168,7 +170,7 @@ export function WeeklyOverviewScreen({
         )}
 
         {loadState !== 'error' && loadState !== 'loading' && result.cards.length === 0 && (
-          <p className="py-8 text-center text-sm text-zinc-400">조회할 수 있는 반이 없습니다.</p>
+          <p className="py-8 text-center text-sm text-zinc-400">조회할 수 있는 {terms.class}이 없습니다.</p>
         )}
 
         {result.cards.length > 0 && (

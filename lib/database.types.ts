@@ -239,8 +239,10 @@ export type Database = {
           is_active: boolean
           name: string
           show_late_button: boolean
+          show_teacher_attendance: boolean
           sort_order: number
           teachers_can_view_all: boolean
+          term_preset: string
           updated_at: string
           updated_by: string | null
         }
@@ -251,8 +253,10 @@ export type Database = {
           is_active?: boolean
           name: string
           show_late_button?: boolean
+          show_teacher_attendance?: boolean
           sort_order?: number
           teachers_can_view_all?: boolean
+          term_preset?: string
           updated_at?: string
           updated_by?: string | null
         }
@@ -263,8 +267,10 @@ export type Database = {
           is_active?: boolean
           name?: string
           show_late_button?: boolean
+          show_teacher_attendance?: boolean
           sort_order?: number
           teachers_can_view_all?: boolean
+          term_preset?: string
           updated_at?: string
           updated_by?: string | null
         }
@@ -482,6 +488,7 @@ export type Database = {
           is_active: boolean
           name: string
           role: string
+          student_id: string | null
           teacher_id: string | null
         }
         Insert: {
@@ -492,6 +499,7 @@ export type Database = {
           is_active?: boolean
           name: string
           role: string
+          student_id?: string | null
           teacher_id?: string | null
         }
         Update: {
@@ -502,6 +510,7 @@ export type Database = {
           is_active?: boolean
           name?: string
           role?: string
+          student_id?: string | null
           teacher_id?: string | null
         }
         Relationships: [
@@ -510,6 +519,13 @@ export type Database = {
             columns: ["department_id"]
             isOneToOne: false
             referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_departments_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: true
+            referencedRelation: "students"
             referencedColumns: ["id"]
           },
           {
@@ -651,6 +667,10 @@ export type Database = {
         Returns: undefined
       }
       register_self: { Args: never; Returns: undefined }
+      reorganize_classes: {
+        Args: { p_department_id: string; p_groups: Json }
+        Returns: undefined
+      }
       student_month_stats: {
         Args: { p_class_id: string; p_department_id: string; p_month: string }
         Returns: {
@@ -682,6 +702,10 @@ export type Database = {
           recorded_count: number
           worship_count: number
         }[]
+      }
+      update_department_member: {
+        Args: { p_member_id: string; p_patch: Json }
+        Returns: undefined
       }
     }
     Enums: {

@@ -4,12 +4,14 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { getTeacherDetail, type TeacherDetailResult } from '@/app/actions/teacherStatistics';
 import { STATUS_STYLE } from '@/components/shared/AttendanceStatusRow';
+import { useTerms } from '@/components/shared/terms';
 import { formatDateLabel } from '@/lib/date';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
 // 교사 출석 이력(읽기 전용). 수정은 출석 입력 화면의 교사 탭에서 날짜를 골라서 한다.
 export function TeacherDetailScreen({ memberId, initialDetail }: { memberId: string; initialDetail: TeacherDetailResult }) {
+  const terms = useTerms();
   const [detail, setDetail] = useState(initialDetail);
   const [year, setYear] = useState(initialDetail.availableYears[0]);
   const [loadState, setLoadState] = useState<LoadState>('ready');
@@ -54,7 +56,7 @@ export function TeacherDetailScreen({ memberId, initialDetail }: { memberId: str
                 </span>
               )}
             </p>
-            <p className="text-xs text-zinc-500">{teacher.classNames.join(', ') || '담당 반 없음'}</p>
+            <p className="text-xs text-zinc-500">{teacher.classNames.join(', ') || `담당 ${terms.class} 없음`}</p>
           </div>
         </div>
       </header>
