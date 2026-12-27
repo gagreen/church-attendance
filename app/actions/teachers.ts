@@ -287,3 +287,20 @@ export async function setAgeDisplay(params: SetAgeDisplayParams): Promise<SaveRe
     return toFailure('학년·나이 표시 설정 실패', e, '설정을 저장하지 못했습니다. 다시 시도해 주세요.');
   }
 }
+
+export type SetReminderIncludeReviewParams = { departmentId: string; value: boolean };
+
+// 켜면 총평이 비어 있는 반도 출석 미입력 리마인드 대상이 된다. 다음 발송부터 적용된다.
+export async function setReminderIncludeReview(params: SetReminderIncludeReviewParams): Promise<SaveResult> {
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
+  if (typeof params.value !== 'boolean') return { ok: false, error: '잘못된 요청입니다.' };
+
+  try {
+    await updateDepartmentSettings(admin.department.id, { reminderIncludeReview: params.value }, admin.id);
+    revalidatePath(SETTINGS_PATH);
+    return { ok: true };
+  } catch (e) {
+    return toFailure('리마인드 총평 포함 설정 실패', e, '설정을 저장하지 못했습니다. 다시 시도해 주세요.');
+  }
+}

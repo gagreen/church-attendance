@@ -14,6 +14,7 @@ export type Department = {
   showLateButton: boolean;
   showTeacherAttendance: boolean; // false면 출석·통계 화면의 교사 탭을 숨긴다
   termPreset: TermPreset;
+  reminderIncludeReview: boolean;
 };
 
 // 로그인한 사용자 본인의 계정 행(teachers). 행이 있다는 것만으로는 아무 권한도 없다 — 권한은 부서 소속이 준다.
@@ -22,7 +23,7 @@ export type Account = { id: string; email: string; name: string; isActive: boole
 export type Membership = { department: Department; role: TeacherRole };
 
 const DEPARTMENT_COLUMNS =
-  'id, name, sort_order, age_display, teachers_can_view_all, show_late_button, show_teacher_attendance, term_preset';
+  'id, name, sort_order, age_display, teachers_can_view_all, show_late_button, show_teacher_attendance, term_preset, reminder_include_review';
 
 type DepartmentRow = {
   id: string;
@@ -33,6 +34,7 @@ type DepartmentRow = {
   show_late_button: boolean;
   show_teacher_attendance: boolean;
   term_preset: string;
+  reminder_include_review: boolean;
 };
 
 function toDepartment(row: DepartmentRow): Department {
@@ -44,6 +46,7 @@ function toDepartment(row: DepartmentRow): Department {
     showLateButton: row.show_late_button,
     showTeacherAttendance: row.show_teacher_attendance,
     termPreset: row.term_preset as TermPreset,
+    reminderIncludeReview: row.reminder_include_review,
   };
 }
 

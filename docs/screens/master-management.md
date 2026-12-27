@@ -31,6 +31,7 @@
 │ 부서 설정                             │
 │ 교사 전체보기 허용        [켜짐 ▾]      │  ← departments.teachers_can_view_all
 │ 지각 버튼 표시            [켜짐 ▾]      │  ← departments.show_late_button
+│ 리마인드에 주간 총평 포함   [켜짐 ▾]      │  ← departments.reminder_include_review
 └─────────────────────────────────────┘
 ```
 
@@ -161,6 +162,7 @@ type ReorganizeClassesParams = { groups: { name: string; studentIds: string[] }[
 | 교사 출석 탭 표시 | `show_teacher_attendance` | 켜짐 | 끄면 출석 입력·통계 화면의 `교사` 탭이 사라진다. 표시만 제어하며 기록과 권한은 그대로다 |
 | 화면 용어 | `term_preset` | 반·교사·학생 | `목장 · 리더 · 청년`을 고르면 이 부서 화면·안내 문구·엑셀의 단어가 바뀌고, 청년 명단 연결과 목장 재편성이 보인다 |
 | 학생 표시 | `age_display` | 학년 | 학년(`grade`)/나이(`age`)/개월 수(`months`)/기수(`cohort`) 중 선택(드롭다운, 즉시 저장). 출석 입력·학생 상세·월별 통계·통계 엑셀(학생별 시트의 열 이름과 값)·학생 탭 목록의 표시와 정렬이 이 값을 따른다. 다른 부서에는 영향이 없다 |
+| 리마인드에 주간 총평 포함 | `reminder_include_review` (0020) | 켜짐 | 끄면 주일 미입력 알림이 출석만 보고, 총평이 비어 있어도 보내지 않음 — [notifications.md](notifications.md) |
 
 ### 지각 버튼 표시 (`show_late_button`)
 

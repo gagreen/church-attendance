@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: '2mb' } },
   // 양식 파일은 import하지 않고 실행 중에 읽으므로 배포 번들에 직접 포함시킨다.
   outputFileTracingIncludes: { '/settings/student-import-template': ['./docs/templates/*.xlsx'] },
+  // 서비스 워커를 고치면 브라우저가 옛 파일을 쓰지 않고 바로 새 파일을 받게 한다.
+  async headers() {
+    return [{ source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }];
+  },
 };
 
 export default nextConfig;

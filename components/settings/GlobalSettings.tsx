@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {
   setAgeDisplay,
+  setReminderIncludeReview,
   setShowLateButton,
   setShowTeacherAttendance,
   setTeachersCanViewAll,
@@ -91,6 +92,20 @@ export function GlobalSettings({
             disabled={savingKey === 'showTeacherAttendance'}
             onChange={(next) =>
               change('showTeacherAttendance', next, (value) => setShowTeacherAttendance({ departmentId, value }))
+            }
+          />
+        </li>
+        <li className="flex items-center justify-between gap-3 py-2 pl-3 pr-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">리마인드에 주간 총평 포함</p>
+            <p className="text-xs text-zinc-500">끄면 주일 미입력 알림이 출석만 확인하고, 총평이 비어 있어도 보내지 않습니다.</p>
+          </div>
+          <Toggle
+            label="리마인드에 주간 총평 포함"
+            checked={values.reminderIncludeReview}
+            disabled={savingKey === 'reminderIncludeReview'}
+            onChange={(next) =>
+              change('reminderIncludeReview', next, (value) => setReminderIncludeReview({ departmentId, value }))
             }
           />
         </li>

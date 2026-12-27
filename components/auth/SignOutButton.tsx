@@ -1,8 +1,11 @@
+'use client';
+
 import { signOut } from '@/app/actions/auth';
+import { detachDeviceSubscription } from '@/lib/notifications/device';
 
 export function SignOutButton({ className }: { className?: string }) {
   return (
-    <form action={signOut}>
+    <form action={async () => signOut(await detachDeviceSubscription())}>
       <button
         type="submit"
         className={

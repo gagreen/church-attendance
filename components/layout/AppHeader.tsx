@@ -15,10 +15,11 @@ export type AppNavKey = (typeof NAV_ITEMS)[number]['key'];
 
 // 상단 공용 헤더: 사용자 정보 + 화면 이동 + 로그아웃. 화면이 늘어나면 NAV_ITEMS에 항목을 추가한다.
 // wide: 본문이 PC에서 넓어지는 화면(통계)에서 헤더 폭도 맞춘다.
+// current가 없으면(알림 설정 등 메뉴에 없는 화면) 어떤 메뉴도 현재 화면으로 표시하지 않는다.
 // department가 없으면(활성 부서가 없는 교회 관리자) 부서에 딸린 화면 메뉴를 숨긴다.
 type HeaderUser = Pick<Teacher, 'name' | 'role' | 'memberships'> & { department?: Teacher['department'] };
 
-export function AppHeader({ teacher, current, wide = false }: { teacher: HeaderUser; current: AppNavKey; wide?: boolean }) {
+export function AppHeader({ teacher, current, wide = false }: { teacher: HeaderUser; current?: AppNavKey; wide?: boolean }) {
   const terms = TERMS[teacher.department?.termPreset ?? 'school'];
   const roleLabels = { admin: '관리자', teacher: terms.teacher, pastor: '목사님' };
 
@@ -29,8 +30,12 @@ export function AppHeader({ teacher, current, wide = false }: { teacher: HeaderU
           <p className="text-sm font-semibold">교회 출석 관리</p>
           <p className="text-xs text-zinc-500">
             {teacher.name} · {roleLabels[teacher.role]} ·{' '}
-            <Link href="/account/password" className="underline hover:text-zinc-700 dark:hover:text-zinc-300">
+            <Link href="/account/password" className="whitespace-nowrap underline hover:text-zinc-700 dark:hover:text-zinc-300">
               비밀번호 변경
+            </Link>{' '}
+            ·{' '}
+            <Link href="/account/notifications" className="whitespace-nowrap underline hover:text-zinc-700 dark:hover:text-zinc-300">
+              알림
             </Link>
           </p>
           {/* 이용 가능한 부서가 둘 이상일 때만 부서 선택을 보여준다(부서가 하나면 지금 화면과 같게) */}
@@ -41,7 +46,7 @@ export function AppHeader({ teacher, current, wide = false }: { teacher: HeaderU
             />
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <nav aria-label="주요 화면" className="flex items-center gap-1">
             {NAV_ITEMS.filter(
               (item) => (teacher.department || item.key === 'settings') && (!('adminOnly' in item) || teacher.role === 'admin')

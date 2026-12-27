@@ -1,7 +1,7 @@
 # 구현 현황
 
 - **구현 완료**: 로그인(Google OAuth·콜백·화이트리스트, 설정 절차 [docs/auth-setup.md](auth-setup.md)), 출석 입력 화면(`/`), 학생 상세(`/students/[id]`), 통계(`/statistics`)와 통계 엑셀 내보내기(`/statistics/export`), 교사 전체 조회 스위치.
-- **마스터 관리(설정) 화면 구현 완료**: `/settings`(부서 관리자 전용, 상단 메뉴의 "설정") — 교사·학생·반 탭(교회 관리자에게는 `부서` 탭 추가), 교사 사전 등록(이메일이 맞으면 첫 로그인 때 자동 연결)·배정 대기 사용자 추가, 부서 설정(`teachers_can_view_all`, `show_late_button`). 마이그레이션 `0007`·`0012`가 필요하다. 설계: [docs/screens/master-management.md](screens/master-management.md).
+- **마스터 관리(설정) 화면 구현 완료**: `/settings`(부서 관리자 전용, 상단 메뉴의 "설정") — 교사·학생·반 탭(교회 관리자에게는 `부서` 탭 추가), 교사 사전 등록(이메일이 맞으면 첫 로그인 때 자동 연결)·배정 대기 사용자 추가, 부서 설정(`teachers_can_view_all`, `show_late_button`, `age_display`, `reminder_include_review`). 마이그레이션 `0007`·`0012`가 필요하다. 설계: [docs/screens/master-management.md](screens/master-management.md).
 - **교사 출석 구현 완료**: 출석 입력 화면(`/`)의 `학생 | 교사` 탭에서 교사(`role='teacher'`) 출석을 기록한다. 마이그레이션 `0008`이 필요하다. 설계: [docs/screens/teacher-attendance.md](screens/teacher-attendance.md).
 - **반별 주간 총평 · 주별 모아보기 구현 완료**: 출석 입력 화면(`/`) 학생 탭 하단의 반별 주간 총평(반·주당 1건 공동 작성) · 통계(`/statistics`) `주별` 탭의 주별 모아보기(반별 출석·코멘트·총평 + 목사님 답글, 기존 월간 통계는 `월별` 서브 탭). 마이그레이션 `0009`가 필요하다. 설계: [docs/screens/weekly-review.md](screens/weekly-review.md).
 - **통계 대시보드 구현 완료**: 통계(`/statistics`)에 `대시보드` 탭(모든 역할의 기본 탭, 반 범위는 RLS) — 요약 카드·주별/월별 추세·반별 비교, PC 우선 + 모바일 반응형. 마이그레이션 `0011`(`attendance_trend`)이 필요하다. 설계: [docs/screens/admin-dashboard.md](screens/admin-dashboard.md).
@@ -12,9 +12,10 @@
 - **학생 엑셀 일괄 등록 구현 완료**: 설정(`/settings`) 학생 탭의 `양식 내려받기`(`/settings/student-import-template`)·`엑셀로 일괄 등록`(검증 미리보기 → 유효 행만 신규/갱신, `없는 반은 새로 만들기`를 켜면 없는 반 생성·비활성 반 다시 활성화). 학생 추가 개인정보 8개(학교·연락처·보호자·세례)를 학생 탭에서 등록·수정하고 학생 상세에 보여 준다. 마이그레이션 `0016`(**프로덕션 미적용**)이 필요하다. 설계: [docs/screens/student-import.md](screens/student-import.md).
 - **새가족 바로 추가 구현 완료**: 출석 입력 화면(`/`) 학생 탭의 `새가족 추가` — 이름·생년월일(선택)만 받아 부서의 `새가족` 반(`classes.is_newcomer`, 부서마다 자동 생성)에 등록하고 고른 날짜를 출석으로 기록한다. 관리자·교사·목사님 모두 쓰고, 전체보기를 끈 부서의 교사도 `새가족` 반을 조회·입력한다. 마이그레이션 `0018`(**프로덕션 미적용**)이 필요하다. 설계: [docs/screens/attendance-input.md](screens/attendance-input.md#새가족-추가).
 - **청년부 지원 구현 완료**: 부서 설정으로 학생 옆에 기수(`age_display = 'cohort'`)를 보이고, 화면 용어를 목장·리더·청년으로 바꾸고(`term_preset`), 교사 출석 탭을 숨길 수 있다(`show_teacher_attendance`). 청년형 부서에서는 리더(교사 소속)를 청년 명단과 연결하고, 설정 `목장` 탭의 `목장 재편성`으로 새 목장을 한 번에 만든다. 재편성 전 목장의 기록은 리더의 출석 화면에서 읽기 전용이다. 마이그레이션 `0019`(**프로덕션 미적용**)가 필요하다. 프로덕션의 청년부 생성과 데이터 등록은 아직 하지 않았다. 설계: [docs/screens/multi-department.md](screens/multi-department.md#청년부).
+- **출석 미입력 리마인드(웹 푸시) 구현 완료**: 알림 화면(`/account/notifications`, 헤더의 `알림`)에서 기기별로 켜고 끄며, 일요일 12시대(KST)에 Vercel Cron이 담당 반 출석·주간 총평이 남은 교사에게 보낸다. 총평 포함 여부는 부서 설정. 홈 화면 설치용 manifest·아이콘 포함. 마이그레이션 `0020`(**프로덕션 미적용**)과 환경변수 4개가 필요하고, iOS·Android 실기기 수신은 확인하지 못했다. 설계: [docs/screens/notifications.md](screens/notifications.md).
 - **아직 안 된 것**: `grade` 삭제(운영 생년월일 입력 후, 번호는 삭제 시점의 다음 번호).
 - `0001`~`0011`은 프로덕션에 모두 적용 완료(`0010` 가입 전 교사 출석, `0011` 대시보드 포함). `0012`·`0013`은 로컬에만 적용했고 `lib/database.types.ts`는 `0013` 기준(로컬)으로 재생성되어 있다. 이후 `0015`(교사 통계)와 `0016`(학생 추가 개인정보), `0018`(새가족 반)을 로컬에 적용하고 타입을 다시 생성했다.
-- `0019`(청년부)를 로컬에 적용하고 타입을 다시 생성했다.
+- `0019`(청년부)와 `0020`(웹 푸시)을 로컬에 적용하고 타입을 다시 생성했다.
 
 ## 화면 흐름
 

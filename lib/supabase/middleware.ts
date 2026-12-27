@@ -2,9 +2,17 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/lib/database.types';
 
-// 로그인 없이 접근 가능한 경로
+// 로그인 없이 접근 가능한 경로. cron은 세션 대신 CRON_SECRET으로 확인하고, 서비스 워커와 매니페스트는
+// 브라우저가 쿠키 없이 요청할 수 있어 로그인 화면으로 보내면 안 된다.
 function isPublicPath(pathname: string) {
-  return pathname === '/login' || pathname === '/signup' || pathname.startsWith('/auth/');
+  return (
+    pathname === '/login' ||
+    pathname === '/signup' ||
+    pathname === '/sw.js' ||
+    pathname === '/manifest.webmanifest' ||
+    pathname.startsWith('/auth/') ||
+    pathname.startsWith('/api/cron/')
+  );
 }
 
 export async function updateSession(request: NextRequest) {
