@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { addNewcomer } from '@/app/actions/students';
 import { Sheet } from '@/components/shared/Sheet';
+import { useTerms } from '@/components/shared/terms';
 import { Field, inputClass, primaryButtonClass } from '@/components/shared/ui';
 import { formatDateLabel, todayInKST } from '@/lib/date';
 
@@ -18,6 +19,7 @@ export function NewcomerSheet({
   onClose: () => void;
   onAdded: (className: string) => void;
 }) {
+  const terms = useTerms();
   const [name, setName] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [pending, setPending] = useState(false);
@@ -33,7 +35,7 @@ export function NewcomerSheet({
       const params = { departmentId, name, birthDate: birthDate || null, date };
       let result = await addNewcomer({ ...params, allowDuplicate: false });
       if (result.status === 'duplicate') {
-        if (!window.confirm(`이 부서에 이름이 "${name.trim()}"인 학생이 이미 있습니다(비활성 학생 포함). 그래도 추가할까요?`)) return;
+        if (!window.confirm(`이 부서에 이름이 "${name.trim()}"인 ${terms.student}이 이미 있습니다(비활성 ${terms.student} 포함). 그래도 추가할까요?`)) return;
         result = await addNewcomer({ ...params, allowDuplicate: true });
       }
       if (result.status === 'ok') onAdded(result.className);

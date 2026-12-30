@@ -253,7 +253,7 @@ export function StudentAttendancePanel({
 
   function handleNewcomerAdded(className: string) {
     setAddingNewcomer(false);
-    showToast(`${className} 반에 추가했습니다`);
+    showToast(`${className} ${terms.class}에 추가했습니다`);
     load(classId, date);
   }
 

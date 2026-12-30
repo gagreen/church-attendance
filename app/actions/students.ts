@@ -180,8 +180,10 @@ export async function addNewcomer(params: AddNewcomerParams): Promise<AddNewcome
     return { status: 'error', error: '이 부서에 학생을 추가할 권한이 없습니다.' };
   }
 
+  const membership = teacher.memberships.find((m) => m.department.id === params.departmentId);
+  const terms = TERMS[membership?.department.termPreset ?? 'school'];
   const name = normalizeName(params.name);
-  if (!name) return { status: 'error', error: '학생 이름을 입력해 주세요. (50자 이내)' };
+  if (!name) return { status: 'error', error: `${terms.student} 이름을 입력해 주세요. (50자 이내)` };
   const birthDate = parseBirthDate(params.birthDate, todayInKST());
   if (!birthDate.ok) return { status: 'error', error: BIRTH_DATE_ERROR };
   if (!isValidEnrolledDate(params.date)) return { status: 'error', error: '날짜 형식이 올바르지 않습니다.' };
