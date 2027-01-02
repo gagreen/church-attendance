@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sortStudents } from './students';
+import { contactBatches, sortStudents } from './students';
 
 describe('sortStudents', () => {
   it('ageRank 내림차순(높은 학년이 위)으로 정렬한다', () => {
@@ -36,5 +36,28 @@ describe('sortStudents', () => {
     const copy = [...input];
     sortStudents(input);
     expect(input).toEqual(copy);
+  });
+});
+
+describe('contactBatches', () => {
+  const contacts = [
+    { studentId: 'a', phone: '010', guardianPhone: null },
+    { studentId: 'b', phone: null, guardianPhone: null },
+    { studentId: 'c', phone: '011', guardianPhone: '012' },
+  ];
+
+  it('keepBlank면 값이 있는 컬럼만 보낸다', () => {
+    expect(contactBatches(contacts, true)).toEqual([
+      [
+        { student_id: 'a', phone: '010' },
+        { student_id: 'c', phone: '011' },
+      ],
+      [{ student_id: 'c', guardian_phone: '012' }],
+    ]);
+    expect(contactBatches([contacts[1]], true)).toEqual([]);
+  });
+
+  it('keepBlank가 아니면 빈 값도 null로 보낸다', () => {
+    expect(contactBatches([contacts[0]], false)).toEqual([[{ student_id: 'a', phone: '010', guardian_phone: null }]]);
   });
 });

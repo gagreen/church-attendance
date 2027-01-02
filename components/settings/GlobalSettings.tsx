@@ -7,6 +7,7 @@ import {
   setShowLateButton,
   setShowTeacherAttendance,
   setTeachersCanViewAll,
+  setTeachersCanViewOtherPhones,
   setTermPreset,
 } from '@/app/actions/teachers';
 import type { DepartmentSettings } from '@/app/actions/settings';
@@ -65,6 +66,24 @@ export function GlobalSettings({
             checked={values.teachersCanViewAll}
             disabled={savingKey === 'teachersCanViewAll'}
             onChange={(next) => change('teachersCanViewAll', next, (value) => setTeachersCanViewAll({ departmentId, value }))}
+          />
+        </li>
+        <li className="flex items-center justify-between gap-3 py-1 pl-3 pr-1">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">다른 {terms.class} 전화번호 보기</p>
+            <p className="text-xs text-zinc-500">
+              {values.teachersCanViewAll
+                ? `끄면 이 부서 ${terms.teacher}는 담당 ${terms.class}과 새가족 ${terms.class} ${terms.student}의 전화번호만 볼 수 있습니다.`
+                : `${terms.teacher} 전체보기를 허용해야 적용됩니다.`}
+            </p>
+          </div>
+          <Toggle
+            label={`다른 ${terms.class} 전화번호 보기`}
+            checked={values.teachersCanViewOtherPhones}
+            disabled={!values.teachersCanViewAll || savingKey === 'teachersCanViewOtherPhones'}
+            onChange={(next) =>
+              change('teachersCanViewOtherPhones', next, (value) => setTeachersCanViewOtherPhones({ departmentId, value }))
+            }
           />
         </li>
         <li className="flex items-center justify-between gap-3 py-1 pl-3 pr-1">

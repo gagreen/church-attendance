@@ -16,7 +16,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(240);
+select plan(263);
 
 -- 픽스처(postgres 권한): 학생 25명 전원의 출석 1건씩, 청소년부 1반·초등부 사랑반 주간 총평 1건씩
 insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
@@ -456,14 +456,14 @@ select is((select is_active from departments where name = '초등부'), true, '�
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
 select lives_ok(
-  $$ insert into students (name, class_id, birth_date, enrolled_date, school, phone, guardian_name, guardian_relation,
-                           guardian_phone, infant_baptism, catechumen, baptism)
-     values ('일괄등록', '22222222-2222-2222-2222-222222222207', '2015-10-11', '2026-12-01', '학교', '010', '보호자', '모', '010',
+  $$ insert into students (name, class_id, birth_date, enrolled_date, school, guardian_name, guardian_relation,
+                           infant_baptism, catechumen, baptism)
+     values ('일괄등록', '22222222-2222-2222-2222-222222222207', '2015-10-11', '2026-12-01', '학교', '보호자', '모',
              true, false, null) $$,
   '개인정보: 부서 관리자는 자기 부서 학생을 추가 정보와 함께 등록');
 select results_eq(
-  $$ update students set enrolled_date = '2026-12-02', school = '새학교', phone = '011', guardian_name = 'ㄱ', guardian_relation = '부',
-       guardian_phone = '011', infant_baptism = false, catechumen = true, baptism = true
+  $$ update students set enrolled_date = '2026-12-02', school = '새학교', guardian_name = 'ㄱ', guardian_relation = '부',
+       infant_baptism = false, catechumen = true, baptism = true
      where name = '일괄등록' returning school, enrolled_date $$,
   $$ values ('새학교', date '2026-12-02') $$, '개인정보: 부서 관리자는 추가 정보·등록일 수정');
 select throws_ok(
@@ -471,14 +471,120 @@ select throws_ok(
   '42501', null, '일괄 등록: 다른 부서 반에는 등록 불가');
 
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
-select is((select phone from students where name = '일괄등록'), '011', '개인정보: 그 반을 볼 수 있는 교사는 조회');
+select is((select school from students where name = '일괄등록'), '새학교', '개인정보: 그 반을 볼 수 있는 교사는 조회');
 select is_empty(
-  $$ update students set phone = '012' where name = '일괄등록' returning id $$, '개인정보: 교사는 수정 불가');
+  $$ update students set school = '바꿈' where name = '일괄등록' returning id $$, '개인정보: 교사는 수정 불가');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
 select is_empty(
-  $$ select phone from students where name = '일괄등록' $$, '개인정보: 다른 부서 목사님은 조회 불가');
+  $$ select school from students where name = '일괄등록' $$, '개인정보: 다른 부서 목사님은 조회 불가');
 reset role;
 delete from students where name = '일괄등록';
+
+-- ===== 전화번호(student_contacts)·다른 반 전화번호 보기 설정 =====
+-- 1반 학생의 번호를 담당 교사(김교사)·다른 반 교사(이교사)로, 새가족 반 학생의 번호를 이교사로 조회한다.
+select set_config('test.contact_student',
+  (select id::text from students where class_id = '22222222-2222-2222-2222-222222222201' order by name limit 1), true);
+insert into students (name, class_id)
+select '새가족번호', id from classes where department_id = current_setting('test.youth_dept')::uuid and is_newcomer;
+select set_config('test.contact_newcomer', (select id::text from students where name = '새가족번호'), true);
+insert into student_contacts (student_id, phone) values (current_setting('test.contact_newcomer')::uuid, '020');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select results_eq(
+  $$ insert into student_contacts (student_id, phone) values (current_setting('test.contact_student')::uuid, '010')
+     on conflict (student_id) do update set student_id = excluded.student_id, phone = excluded.phone returning phone $$,
+  $$ values ('010') $$, '전화번호: 관리자 등록');
+select results_eq(
+  $$ insert into student_contacts (student_id, guardian_phone) values (current_setting('test.contact_student')::uuid, '011')
+     on conflict (student_id) do update set student_id = excluded.student_id, guardian_phone = excluded.guardian_phone
+     returning phone, guardian_phone $$,
+  $$ values ('010', '011') $$, '전화번호: 관리자 upsert는 보내지 않은 컬럼을 유지');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111103","role":"authenticated"}', true);
+select is((select count(*) from student_contacts where student_id = current_setting('test.contact_student')::uuid), 1::bigint,
+  '전화번호(설정 켜짐): 다른 반 교사 조회');
+select is_empty(
+  $$ update student_contacts set phone = '012' returning student_id $$, '전화번호: 교사는 수정 불가');
+select throws_ok(
+  $$ insert into student_contacts (student_id, phone)
+     select id, '012' from students where class_id = '22222222-2222-2222-2222-222222222203' limit 1 $$,
+  '42501', null, '전화번호: 교사는 담당 반 학생도 등록 불가');
+select throws_ok(
+  $$ delete from student_contacts $$, '42501', null, '전화번호: 삭제 권한 없음');
+update departments set teachers_can_view_other_phones = false;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
+update departments set teachers_can_view_other_phones = false;
+select is_empty(
+  $$ update student_contacts set phone = '012' returning student_id $$, '전화번호: 목사님은 수정 불가');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
+select is((select count(*) from student_contacts), 0::bigint, '전화번호: 다른 부서 관리자는 0건');
+select throws_ok(
+  $$ insert into student_contacts (student_id, phone) values (current_setting('test.contact_student')::uuid, '012') $$,
+  '42501', null, '전화번호: 다른 부서 관리자는 등록 불가');
+update departments set teachers_can_view_other_phones = false;
+reset role;
+select is(
+  (select array_agg(id) from departments where not teachers_can_view_other_phones),
+  array['66666666-6666-6666-6666-666666666602'::uuid], '전화번호 설정: 부서 관리자만 자기 부서를 수정(교사·목사님은 0건)');
+update departments set teachers_can_view_other_phones = true;
+reset role;
+update departments set teachers_can_view_all = true, teachers_can_view_other_phones = false where id = current_setting('test.youth_dept')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111103","role":"authenticated"}', true);
+select is((select count(*) from student_contacts where student_id = current_setting('test.contact_student')::uuid), 0::bigint,
+  '전화번호(설정 꺼짐): 다른 반 교사는 0건');
+select is((select count(*) from students where id = current_setting('test.contact_student')::uuid), 1::bigint,
+  '전화번호(설정 꺼짐): 다른 반 교사에게 학생 행은 계속 보임');
+select is((select count(*) from student_contacts where student_id = current_setting('test.contact_newcomer')::uuid), 1::bigint,
+  '전화번호(설정 꺼짐): 새가족 반은 담당이 아니어도 조회');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select is((select count(*) from student_contacts where student_id = current_setting('test.contact_student')::uuid), 1::bigint,
+  '전화번호(설정 꺼짐): 담당 반 교사 조회');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
+select is((select count(*) from student_contacts where student_id = current_setting('test.contact_student')::uuid), 1::bigint,
+  '전화번호(설정 꺼짐): 관리자 조회');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
+select is((select count(*) from student_contacts where student_id = current_setting('test.contact_student')::uuid), 1::bigint,
+  '전화번호(설정 꺼짐): 목사님 조회');
+reset role;
+update departments set teachers_can_view_all = false, teachers_can_view_other_phones = true where id = current_setting('test.youth_dept')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111103","role":"authenticated"}', true);
+select is((select count(*) from student_contacts where student_id = current_setting('test.contact_student')::uuid), 0::bigint,
+  '전화번호(전체보기 꺼짐·설정 켜짐): 다른 반 교사는 0건');
+select is(can_view_contacts('22222222-2222-2222-2222-222222222201'), false, '전화번호(전체보기 꺼짐·설정 켜짐): 판정 함수도 false');
+reset role;
+update departments set teachers_can_view_all = false, teachers_can_view_other_phones = false where id = current_setting('test.youth_dept')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111103","role":"authenticated"}', true);
+select is((select count(*) from student_contacts where student_id = current_setting('test.contact_newcomer')::uuid), 1::bigint,
+  '전화번호(둘 다 꺼짐): 새가족 반은 그 부서 교사 조회');
+
+-- 다른 부서: 초등부 학생의 번호는 청소년부에만 속한 교사·목사님에게 0건
+-- 앞 블록에서 이교사가 초등부에도 배정됐으므로 그 소속을 잠시 끈다.
+reset role;
+update teacher_departments set is_active = false
+where teacher_id = '11111111-1111-1111-1111-111111111103' and department_id = '66666666-6666-6666-6666-666666666602';
+update departments set teachers_can_view_all = true, teachers_can_view_other_phones = true;
+insert into students (name, class_id)
+select '초등새가족번호', id from classes where department_id = '66666666-6666-6666-6666-666666666602' and is_newcomer;
+insert into student_contacts (student_id, phone) select id, '030' from students where name = '초등새가족번호';
+select set_config('test.contact_elem', (select id::text from students where name = '초등새가족번호'), true);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111103","role":"authenticated"}', true);
+select is((select count(*) from student_contacts where student_id = current_setting('test.contact_elem')::uuid), 0::bigint,
+  '전화번호: 다른 부서 새가족 반은 교사 0건');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
+select is((select count(*) from student_contacts where student_id = current_setting('test.contact_elem')::uuid), 0::bigint,
+  '전화번호: 다른 부서 목사님은 0건');
+reset role;
+select ok(
+  not has_table_privilege('anon', 'student_contacts', 'select')
+  and not has_function_privilege('anon', 'can_view_contacts(uuid)', 'execute'), '전화번호: anon 조회·판정 함수 실행 불가');
+update teacher_departments set is_active = true
+where teacher_id = '11111111-1111-1111-1111-111111111103' and department_id = '66666666-6666-6666-6666-666666666602';
+delete from students where name in ('새가족번호', '초등새가족번호');
+select is((select count(*) from student_contacts), 1::bigint, '전화번호: 학생을 지우면 함께 지워짐');
 
 -- ===== 부서 간 학생 이동 =====
 -- 출발(using)·도착(with check) 반 모두 그 부서 관리자여야 한다. 과거 출석은 당시 반에 남고 메모는 학생을 따라간다.

@@ -1,6 +1,6 @@
 -- 새가족 반: 부서마다 하나. 출석 입력 화면에서 처음 온 학생을 바로 추가하면 이 반에 들어간다.
 --   - classes.is_newcomer로 식별(이름은 바꿀 수 있다), 기존 부서 백필 + 새 부서는 트리거로 생성, 비활성화 차단
---   - 담당 반만 보는 교사도 새가족 반은 조회·입력(can_access_class)
+--   - 담당 반만 보는 교사도 새가족 반은 조회·입력(can_access_class), 전화번호 조회(can_view_contacts)
 --   - 교사·목사님의 학생 추가는 add_newcomer 함수로만 열고 students 쓰기 정책은 관리자 전용 그대로 둔다
 
 -- 1) 컬럼. authenticated의 classes update는 컬럼 단위(name, is_active)라 앱에서 지정을 바꿀 수 없다.
@@ -51,6 +51,26 @@ language sql stable security definer set search_path = public as $$
     when 'admin' then true
     when 'teacher' then
       coalesce((select teachers_can_view_all from departments where id = private.class_dept(target_class_id)), false)
+      or exists (select 1 from classes where id = target_class_id and is_newcomer)
+      or exists (
+        select 1 from teacher_classes
+        where teacher_id = auth.uid() and class_id = target_class_id
+      )
+    else false
+  end
+$$;
+
+-- 전화번호도 같은 이유로 새가족 반은 담당 반처럼 취급한다.
+create or replace function can_view_contacts(target_class_id uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select case dept_role(private.class_dept(target_class_id))
+    when 'admin' then true
+    when 'pastor' then true
+    when 'teacher' then
+      coalesce((
+        select teachers_can_view_all and teachers_can_view_other_phones
+        from departments where id = private.class_dept(target_class_id)
+      ), false)
       or exists (select 1 from classes where id = target_class_id and is_newcomer)
       or exists (
         select 1 from teacher_classes

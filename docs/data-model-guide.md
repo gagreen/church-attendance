@@ -43,6 +43,7 @@ create table departments (
   is_active boolean not null default true,
   age_display text not null default 'grade' check (age_display in ('grade', 'age', 'months', 'cohort')), -- cohort = 기수(0019)
   teachers_can_view_all boolean not null default true,
+  teachers_can_view_other_phones boolean not null default true, -- 담당 반이 아닌 학생의 전화번호(0016)
   show_late_button boolean not null default true,
   show_teacher_attendance boolean not null default true, -- false면 출석·통계 화면의 교사 탭을 숨긴다(0019)
   term_preset text not null default 'school' check (term_preset in ('school', 'youth')), -- 화면 용어(0019)
@@ -99,13 +100,18 @@ create table students (
   grade_offset smallint not null default 0 check (grade_offset between -3 and 3),
   -- 추가 개인정보(0016). 전부 선택 입력, null = 모름/미입력
   school text,
-  phone text,
   guardian_name text,
   guardian_relation text,
-  guardian_phone text,
   infant_baptism boolean,                            -- 유아세례
   catechumen boolean,                                -- 학습
   baptism boolean                                    -- 세례/입교
+);
+
+-- student_contacts: 학생·보호자 전화번호 (0016). 행이 없으면 미입력
+create table student_contacts (
+  student_id uuid primary key references students(id) on delete cascade,
+  phone text,
+  guardian_phone text
 );
 
 -- attendance: 출석 기록 (1행 = 1명 × 1일)
@@ -193,13 +199,15 @@ create table notification_log (
 - `teachers.is_active`: 계정 차단(스팸 계정 숨김 등). 차단되면 소속이 있어도 모든 헬퍼가 권한 없음으로 판단한다. 부서 단위 비활성화는 `teacher_departments.is_active`로 한다(0012 이관 때 기존 비활성 교사는 소속 비활성으로 옮기고 계정은 활성으로 되돌렸다).
 - 사전 등록(`teacher_departments.teacher_id is null`): 부서 관리자가 아직 로그인하지 않은 교사를 이름(+이메일 선택)으로 등록한 행. 즉시 교사 출석 대상이 되지만 권한은 없다. 그 이메일로 첫 로그인하면 `register_self()`가 `teacher_id`를 채워 연결한다. 이메일이 없거나 다른 이메일로 로그인한 경우 `link_pending_member()`로 수동 연결한다. 사전 등록은 `teacher` 역할만 허용한다.
 - 소속을 비활성화해도 `teacher_classes` 매핑은 남긴다. 비활성 소속은 `dept_role`이 권한을 주지 않으므로 매핑이 남아도 접근할 수 없고, 다시 켜면 담당 반이 그대로 돌아온다(학생과 연결된 교사는 그 학생의 현재 반으로 맞춘다). 출석 기록이 있는 소속은 지울 수 없다(`teacher_attendance.member_id` on delete restrict) — 비활성화한다.
-- `departments`의 이름·순서·활성 여부는 교회 관리자만 바꾼다(트리거 `church_admin_only`). 비활성 부서의 소속은 아무 권한도 없고(`dept_role`), 활성 부서 소속이 없으면 배정 대기로 본다. 교회 관리자 권한은 부서 활성 여부와 무관하다. 부서 관리자는 설정 컬럼(`teachers_can_view_all`·`show_late_button`·`age_display`·`show_teacher_attendance`·`term_preset`·`reminder_include_review`)만 바꾼다.
+- `departments`의 이름·순서·활성 여부는 교회 관리자만 바꾼다(트리거 `church_admin_only`). 비활성 부서의 소속은 아무 권한도 없고(`dept_role`), 활성 부서 소속이 없으면 배정 대기로 본다. 교회 관리자 권한은 부서 활성 여부와 무관하다. 부서 관리자는 설정 컬럼(`teachers_can_view_all`·`teachers_can_view_other_phones`·`show_late_button`·`age_display`·`show_teacher_attendance`·`term_preset`·`reminder_include_review`)만 바꾼다.
 - `departments.teachers_can_view_all`: 부서 단위 일괄 스위치(기존 `app_settings`에서 이동). 판단은 RLS(`can_access_class`)가 한 곳에서 한다. 교사별 개별 설정은 두지 않는다.
+- `departments.teachers_can_view_other_phones`: 교사가 담당 반이 아닌 학생의 전화번호를 볼 수 있는지. `teachers_can_view_all`이 켜져 있을 때만 의미가 있다.
+- `student_contacts`: RLS는 행 단위라 `students` 컬럼으로는 전화번호만 막을 수 없어 분리했다. 볼 수 없는 번호는 조회 결과에서 빠져 미입력과 구분되지 않으므로, 화면은 `can_view_contacts(class)`를 따로 물어 안내 문구를 정한다. 학생과 따로 저장하므로 전화번호만 실패할 수 있다.
 - `classes.is_newcomer`: 출석 입력 화면의 새가족 추가가 학생을 넣는 반. 부서 생성 시 트리거(`departments_create_newcomer_class_trigger`)가 `새가족`이라는 이름으로 만들고, 기존 부서는 `0018`이 이름이 `새가족`·`새친구`인 반을 지정하거나 새로 만들었다. 이름은 바꿀 수 있으므로 이름이 아니라 이 컬럼으로 찾는다. 비활성화는 트리거(`classes_keep_newcomer_active_trigger`, `newcomer_class_must_be_active`)가 막고, authenticated는 이 컬럼을 update할 수 없다.
 - `departments.show_teacher_attendance`·`term_preset`: 표시 전용 설정. 기록·권한·통계 함수에는 영향이 없다. 용어 두 벌은 `lib/terms.ts`에 있다(`school` = 반·교사·학생, `youth` = 목장·리더·청년).
 - `teacher_departments.student_id`: 청년부 리더는 출석 대상인 청년이기도 해서 소속과 학생 행을 연결한다. 한 학생은 한 소속에만 연결되고(unique), 연결할 때 그 학생의 반이 소속 부서 반이어야 한다(트리거 `teacher_departments_check_student_trigger`, `student_not_in_department`). 연결한 뒤 학생만 다른 부서로 옮기면 연결은 남지만 재편성에서 무시된다.
 - `students.birth_date`·`grade_offset`: 학년·나이는 저장하지 않고 앱(`lib/studentAge.ts`)이 조회 기준일로 계산한다 — 진급은 매년 1월 첫 주일, 학년 = 학년도 − 출생연도 − 6 + `grade_offset`(+1 = 빠른 년생, −1 = 유급·유예). 표시 방식(학년/나이/개월 수/기수)은 부서 `age_display`가 정한다. `birth_date`가 없으면 기존 `grade`로 폴백 표시한다(`grade`는 읽기 전용, 생년월일 입력이 끝나면 그 시점의 다음 번호 마이그레이션에서 삭제).
-- `students`의 추가 개인정보 8개(`school`~`baptism`): 조회·쓰기 범위는 `students` 행과 같다. 이름+생년월일 unique 제약은 없다 — 동명이인·같은 생일이 있을 수 있어 일괄 등록의 같은 학생 판단은 앱(`lib/studentImport.ts`)이 한다. 설계: [student-import.md](screens/student-import.md).
+- `students`의 추가 개인정보 6개(`school`~`baptism`): 조회·쓰기 범위는 `students` 행과 같다. 이름+생년월일 unique 제약은 없다 — 동명이인·같은 생일이 있을 수 있어 일괄 등록의 같은 학생 판단은 앱(`lib/studentImport.ts`)이 한다. 설계: [student-import.md](screens/student-import.md).
 
 - `push_subscriptions.endpoint`: 푸시 서비스가 기기마다 준 주소이고 서버가 여기로 POST한다. 내부망 주소를 넣을 수 없게 호스트를 제한한다. 기본키를 uuid로 두지 않는 이유는 같은 기기의 재구독·계정 변경을 `on conflict (endpoint)`로 한 행에 모으기 위해서다.
 - `notification_log`: 중복 발송 방지용. 먼저 insert에 성공한 호출만 보낸다. 앱 화면에는 쓰지 않는다.
@@ -215,7 +223,7 @@ create table notification_log (
 
 ## RLS 정책
 
-기본 방침: 권한은 "로그인 여부"가 아니라 **활성 부서 소속**으로 판단한다. 모든 헬퍼가 `teacher_departments`의 활성 소속(로그인해 연결된 행만)과 `teachers.is_active`/`is_church_admin`을 기준으로 하므로, 소속 없는 사용자·차단된 계정은 어떤 행도 읽거나 쓸 수 없다. 최종 정의는 `supabase/migrations/0012_departments.sql`이 단일 소스다(`can_access_class`만 `0018_newcomer_class.sql`).
+기본 방침: 권한은 "로그인 여부"가 아니라 **활성 부서 소속**으로 판단한다. 모든 헬퍼가 `teacher_departments`의 활성 소속(로그인해 연결된 행만)과 `teachers.is_active`/`is_church_admin`을 기준으로 하므로, 소속 없는 사용자·차단된 계정은 어떤 행도 읽거나 쓸 수 없다. 최종 정의는 `supabase/migrations/0012_departments.sql`이 단일 소스다(`can_access_class`·`can_view_contacts`는 `0018_newcomer_class.sql`).
 
 정책에서만 쓰는 조회 헬퍼(`class_dept`·`member_dept`·`is_attendance_member`·`is_account_active`)는 API(PostgREST)에 노출되지 않는 `private` 스키마에 있다. authenticated에 스키마 usage와 실행 권한만 준다.
 
@@ -227,16 +235,18 @@ create table notification_log (
 | `private.class_dept(class)` / `private.member_dept(member)` | 반 / 소속의 부서 |
 | `can_access_class(class)` | admin → true, teacher → 그 부서 `teachers_can_view_all` 또는 담당 반 또는 새가족 반(`is_newcomer`), 그 외 false |
 | `can_view_class(class)` | `can_access_class` 또는 그 부서 pastor |
+| `can_view_contacts(class)` | 전화번호 조회: admin·pastor → true, teacher → 담당 반 또는 새가족 반 또는 (`teachers_can_view_all`과 `teachers_can_view_other_phones`가 모두 켜짐), 그 외 false |
 | `private.is_attendance_member(member)` | 활성 `role='teacher'` 소속(사전 등록 포함, 연결된 계정이 차단됐으면 제외) |
 
 | 테이블 | 조회 | 쓰기 |
 | --- | --- | --- |
-| `departments` | 그 부서에 역할이 있는 사람 | update: 그 부서 admin(이름·활성은 교회 관리자만, 트리거). GRANT는 `name`·`is_active`·`age_display`·`teachers_can_view_all`·`show_late_button`·`reminder_include_review`·`updated_by` 컬럼만 / 추가·순서(`sort_order`) 변경은 `create_department`·`move_department`로만(직접 insert·delete 권한 없음, 삭제는 하지 않고 비활성화) |
+| `departments` | 그 부서에 역할이 있는 사람 | update: 그 부서 admin(이름·활성은 교회 관리자만, 트리거). GRANT는 `name`·`is_active`·`age_display`·`teachers_can_view_all`·`teachers_can_view_other_phones`·`show_late_button`·`reminder_include_review`·`updated_by` 컬럼만 / 추가·순서(`sort_order`) 변경은 `create_department`·`move_department`로만(직접 insert·delete 권한 없음, 삭제는 하지 않고 비활성화) |
 | `teacher_departments` | 본인 행(차단 계정 제외), 그 부서 admin | insert는 함수로만(`add_department_member`). update(`name`·`email`·`role`·`is_active` 컬럼만 GRANT): 그 부서 admin. delete: 그 부서 admin, 사전 등록 행만 |
 | `teachers` | 본인, 교회 관리자, 그 사람이 속한 부서의 admin | insert는 `register_self()`로만, update는 교회 관리자(`is_active`·`is_church_admin` 컬럼만 GRANT — id·email·name·created_at은 바꿀 수 없다) |
 | `classes` | 그 부서에 역할이 있는 사람 | 그 부서 admin |
 | `teacher_classes` | 본인 행(차단 계정 제외), 반 부서의 admin | 반 부서의 admin |
 | `students` | `can_view_class` | 반 부서의 admin(다른 부서 반으로 옮기려면 두 부서 모두 admin). 교사·목사님은 `add_newcomer`로 새가족 반에 추가만 |
+| `student_contacts` | 학생의 현재 반 기준 `can_view_contacts` | insert·update: 그 반 부서의 admin |
 | `attendance` · `student_notes` | `can_view_class` | `can_view_class`(목사님 쓰기 포함). `attendance`는 트리거(`attendance_keep_student_class`)가 새 행의 `class_id` = 학생의 현재 반을 강제하고, 기존 행의 `student_id`·`class_id`(당시 반)는 바꾸지 않는다 |
 | `teacher_attendance` | 소속 부서에 역할이 있는 사람 | 같음 + 대상이 `is_attendance_member` |
 | `class_weekly_reviews` | `can_view_class` | `can_access_class`(목사님 제외) |
@@ -248,12 +258,13 @@ create table notification_log (
 
 | 테이블 | insert | update 컬럼 | delete |
 | --- | --- | --- | --- |
-| `departments` | — (`create_department`) | name, is_active, age_display, teachers_can_view_all, show_late_button, show_teacher_attendance, term_preset, reminder_include_review, updated_by | — |
+| `departments` | — (`create_department`) | name, is_active, age_display, teachers_can_view_all, teachers_can_view_other_phones, show_late_button, show_teacher_attendance, term_preset, reminder_include_review, updated_by | — |
 | `teacher_departments` | — (함수) | name, email, role, is_active, student_id | O |
 | `teachers` | — (`register_self`) | is_active, is_church_admin | — |
 | `classes` | O | name, is_active | — |
 | `teacher_classes` | O | — | O |
-| `students` | O | name, class_id, birth_date, grade_offset, is_active, enrolled_date, school, phone, guardian_name, guardian_relation, guardian_phone, infant_baptism, catechumen, baptism | — |
+| `students` | O | name, class_id, birth_date, grade_offset, is_active, enrolled_date, school, guardian_name, guardian_relation, infant_baptism, catechumen, baptism | — |
+| `student_contacts` | O | student_id, phone, guardian_phone | — |
 | `attendance` | O | date, class_id, student_id, status, comment, recorded_by, last_modified_by | — |
 | `student_notes` | O | — | O |
 | `teacher_attendance` | O | date, member_id, status, comment, recorded_by, last_modified_by | — |

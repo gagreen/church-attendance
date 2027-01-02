@@ -212,6 +212,24 @@ export async function setTeachersCanViewAll(params: SetTeachersCanViewAllParams)
   }
 }
 
+export type SetTeachersCanViewOtherPhonesParams = { departmentId: string; value: boolean };
+
+// 담당 반이 아닌 학생의 전화번호를 교사에게 보일지. 실제 차단은 RLS(can_view_contacts)가 한다.
+export async function setTeachersCanViewOtherPhones(params: SetTeachersCanViewOtherPhonesParams): Promise<SaveResult> {
+  const admin = await requireDepartmentAdmin(params.departmentId);
+  if (!admin) return DEPARTMENT_ADMIN_ERROR;
+  if (typeof params.value !== 'boolean') return { ok: false, error: '잘못된 요청입니다.' };
+
+  try {
+    await updateDepartmentSettings(admin.department.id, { teachersCanViewOtherPhones: params.value }, admin.id);
+    revalidatePath(SETTINGS_PATH);
+    revalidatePath('/students/[id]', 'page');
+    return { ok: true };
+  } catch (e) {
+    return toFailure('전화번호 보기 설정 실패', e, '설정을 저장하지 못했습니다. 다시 시도해 주세요.');
+  }
+}
+
 export type SetShowLateButtonParams = { departmentId: string; value: boolean };
 
 // 표시 전용 설정이다 — 출석 저장(saveAttendanceStatus)은 이 값과 무관하게 `지각`을 막지 않는다.

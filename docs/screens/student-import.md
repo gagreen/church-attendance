@@ -39,7 +39,7 @@
 | 등록일 | - | `students.enrolled_date` | 날짜. 비면 업로드한 날(KST `todayInKST`). 갱신 행에서는 비어 있으면 기존 값 유지 |
 | 특이사항 | - | `student_notes` | 비어 있지 않으면 메모 1건 추가(아래 "갱신 규칙") |
 | 학교 | - | `students.school` (신규) | 문자열. 비면 null |
-| 학생 전화번호 · 보호자 전화번호 | - | `students.phone` · `guardian_phone` (신규) | 문자열. 비면 null. 양식 안내 형식은 `010-1234-5678` |
+| 학생 전화번호 · 보호자 전화번호 | - | `student_contacts.phone` · `guardian_phone` (신규) | 문자열. 비면 null. 양식 안내 형식은 `010-1234-5678` |
 | 보호자 이름 · 보호자 관계 | - | `students.guardian_name` · `guardian_relation` (신규) | 문자열. 비면 null |
 | 유아세례 · 학습 · 세례/입교 | - | `students.infant_baptism` · `catechumen` · `baptism` (신규, boolean) | `O`→true, `X`→false, 비면 null(모름). 그 외 값은 오류 |
 
@@ -65,7 +65,7 @@
 ## 저장
 
 - 토글을 켰으면 필요한 반을 먼저 만들거나 다시 활성화한다(반마다 한 번).
-- 신규 행은 `students` insert 한 번(여러 행을 한 문장으로), 갱신 행은 행마다 update, 이어서 `student_notes` insert 한 번.
+- 신규 행은 `students` insert 한 번(여러 행을 한 문장으로), 갱신 행은 행마다 update, 이어서 `student_notes` insert 한 번, 마지막으로 `student_contacts` upsert(값이 있는 전화번호만, 컬럼별로 한 번). 전화번호 저장이 실패해도 특이사항은 남고, 특이사항 저장이 실패하면 전화번호도 저장되지 않는다. 어느 쪽이든 같은 파일을 다시 등록하면 채워진다.
 - 오류 행은 저장하지 않고 유효 행만 저장한다. 등록 결과에는 제외된 오류 행의 행 번호·이름·사유를 보고한다. 저장 중 DB 오류가 나면 그때까지 성공한 건수(준비한 반 수 포함)와 실패한 단계를 그대로 보여 준다(조용히 무시하지 않음).
 - `lib/db/students.ts`에 일괄 insert·이름+생년월일 조회 헬퍼를 추가하고, Server Action은 `app/actions/students.ts`에 둔다. 파싱·검증은 DB와 무관한 순수 함수로 `lib/studentImport.ts`에 두고 Vitest로 테스트한다.
 
@@ -130,8 +130,8 @@ commitStudentImport(params: { rows: ImportRow[]; createClasses: boolean }): Prom
 
 ## 추가 개인정보 저장
 
-- `students`에 위 8개 컬럼을 nullable로 추가한다(`0016_student_personal_info.sql`). 갱신에 쓰는 `enrolled_date`와 새 8개 컬럼의 update 권한도 함께 준다. RLS 정책은 바꾸지 않는다.
-- 조회 권한은 `students` 행과 같다(그 반을 볼 수 있는 교사·목사님 포함). 비상 연락에 써야 하기 때문이며, 별도 테이블·RLS는 두지 않는다. [permissions.md](../permissions.md)에도 적혀 있다.
+- 전화번호 2개는 `student_contacts` 테이블에, 나머지 6개는 `students`에 nullable 컬럼으로 추가한다(`0016_student_personal_info.sql`). 갱신에 쓰는 `enrolled_date`와 새 6개 컬럼의 update 권한도 함께 준다. `students` RLS 정책은 바꾸지 않는다.
+- `students` 컬럼의 조회 권한은 학생 행과 같다(그 반을 볼 수 있는 교사·목사님 포함). 전화번호는 부서 설정에 따라 담당 반이 아닌 교사에게 막힐 수 있다 — [permissions.md](../permissions.md).
 - 학생 상세 화면에서 보여 주고, 설정 > 학생 탭에서 수정한다(수정 권한은 기존대로 부서 관리자). 개별 등록·수정 Server Action과 학생 상세 조회도 함께 고친다.
 - 양식 안내대로 만 14세 미만은 보호자 동의를 받은 뒤 작성한다.
 

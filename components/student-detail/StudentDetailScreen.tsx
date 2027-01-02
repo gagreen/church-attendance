@@ -195,7 +195,7 @@ export function StudentDetailScreen({
         </div>
       </header>
 
-      <PersonalInfoSection info={detail.student.personalInfo} />
+      <PersonalInfoSection info={detail.student.personalInfo} canViewContacts={detail.student.canViewContacts} />
 
       <section className="mx-auto w-full max-w-3xl border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <h2 className="mb-2 text-sm font-semibold">프로필 메모</h2>
@@ -323,7 +323,7 @@ export function StudentDetailScreen({
 }
 
 // 입력된 항목만 보여준다. 수정은 설정 > 학생 탭에서 관리자가 한다.
-function PersonalInfoSection({ info }: { info: StudentPersonalInfo }) {
+function PersonalInfoSection({ info, canViewContacts }: { info: StudentPersonalInfo; canViewContacts: boolean }) {
   const terms = useTerms();
   const texts = PERSONAL_TEXT_FIELDS.filter(({ key }) => info[key] !== null);
   const flags = PERSONAL_BOOLEAN_FIELDS.filter(({ key }) => info[key] !== null);
@@ -332,7 +332,7 @@ function PersonalInfoSection({ info }: { info: StudentPersonalInfo }) {
     <section className="mx-auto w-full max-w-3xl border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
       <h2 className="mb-2 text-sm font-semibold">{terms.student} 정보</h2>
       {texts.length + flags.length === 0 ? (
-        <p className="text-sm text-zinc-400">등록된 정보가 없습니다.</p>
+        canViewContacts && <p className="text-sm text-zinc-400">등록된 정보가 없습니다.</p>
       ) : (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
           {texts.map(({ key, label }) => (
@@ -356,6 +356,9 @@ function PersonalInfoSection({ info }: { info: StudentPersonalInfo }) {
             </div>
           ))}
         </dl>
+      )}
+      {!canViewContacts && (
+        <p className="mt-2 text-xs text-zinc-500">전화번호는 담당 {terms.teacher}만 볼 수 있습니다.</p>
       )}
     </section>
   );

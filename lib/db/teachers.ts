@@ -11,6 +11,7 @@ export type Department = {
   name: string;
   ageDisplay: AgeDisplay;
   teachersCanViewAll: boolean;
+  teachersCanViewOtherPhones: boolean;
   showLateButton: boolean;
   showTeacherAttendance: boolean; // false면 출석·통계 화면의 교사 탭을 숨긴다
   termPreset: TermPreset;
@@ -23,7 +24,7 @@ export type Account = { id: string; email: string; name: string; isActive: boole
 export type Membership = { department: Department; role: TeacherRole };
 
 const DEPARTMENT_COLUMNS =
-  'id, name, sort_order, age_display, teachers_can_view_all, show_late_button, show_teacher_attendance, term_preset, reminder_include_review';
+  'id, name, sort_order, age_display, teachers_can_view_all, teachers_can_view_other_phones, show_late_button, show_teacher_attendance, term_preset, reminder_include_review';
 
 type DepartmentRow = {
   id: string;
@@ -31,6 +32,7 @@ type DepartmentRow = {
   sort_order: number;
   age_display: string;
   teachers_can_view_all: boolean;
+  teachers_can_view_other_phones: boolean;
   show_late_button: boolean;
   show_teacher_attendance: boolean;
   term_preset: string;
@@ -43,6 +45,7 @@ function toDepartment(row: DepartmentRow): Department {
     name: row.name,
     ageDisplay: row.age_display as AgeDisplay,
     teachersCanViewAll: row.teachers_can_view_all,
+    teachersCanViewOtherPhones: row.teachers_can_view_other_phones,
     showLateButton: row.show_late_button,
     showTeacherAttendance: row.show_teacher_attendance,
     termPreset: row.term_preset as TermPreset,

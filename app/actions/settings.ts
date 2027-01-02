@@ -62,6 +62,7 @@ export async function getMasterManagementData(): Promise<MasterManagementData> {
       .filter((d) => d.classes.length > 0),
     settings: {
       teachersCanViewAll: department.teachersCanViewAll,
+      teachersCanViewOtherPhones: department.teachersCanViewOtherPhones,
       showLateButton: department.showLateButton,
       showTeacherAttendance: department.showTeacherAttendance,
       ageDisplay: department.ageDisplay,

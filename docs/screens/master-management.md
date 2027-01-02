@@ -30,6 +30,7 @@
 ├─────────────────────────────────────┤
 │ 부서 설정                             │
 │ 교사 전체보기 허용        [켜짐 ▾]      │  ← departments.teachers_can_view_all
+│ 다른 반 전화번호 보기     [켜짐 ▾]      │  ← departments.teachers_can_view_other_phones
 │ 지각 버튼 표시            [켜짐 ▾]      │  ← departments.show_late_button
 │ 리마인드에 주간 총평 포함   [켜짐 ▾]      │  ← departments.reminder_include_review
 └─────────────────────────────────────┘
@@ -84,6 +85,7 @@ type UpdatePendingMemberParams = { memberId: string; name: string; email: string
 type DeletePendingMemberParams = { memberId: string }; // removePendingMember
 type LinkPendingMemberParams = { memberId: string; userId: string }; // linkMember
 type SetTeachersCanViewAllParams = { value: boolean };
+type SetTeachersCanViewOtherPhonesParams = { value: boolean };
 type SetShowLateButtonParams = { value: boolean };
 type SetShowTeacherAttendanceParams = { value: boolean };
 type SetTermPresetParams = { value: "school" | "youth" };
@@ -96,7 +98,7 @@ type SetTermPresetParams = { value: "school" | "youth" };
 - 목록(현재 부서 반의 학생): 이름, 반, 학년(오늘 기준 계산값, 생년월일이 없으면 기존 `grade` 폴백), 활성 여부, 등록일(`enrolled_date`). 생년월일이 없으면 `생년월일 미입력` 표시, 목록 위에 미입력 활성 학생 수 안내.
 - 신규 등록: 이름 · 반 · 생년월일(선택) · 학년 보정(−3~+3, 기본 0) · 등록일(기본값 오늘) 입력 → `students` insert. 입력값으로 계산한 학년·나이를 오늘 기준으로 미리 보여준다.
 - 수정: 반 이동(`class_id` 변경 — [data-model-guide.md](../data-model-guide.md#반-이동-처리)대로 과거 `attendance.class_id`는 건드리지 않음), 생년월일·학년 보정 변경, 활성/비활성 토글. 기존 `grade`는 더 이상 쓰지 않는다(읽기 전용 폴백).
-- 추가 개인정보(학교·전화번호·보호자·세례, 모두 선택)는 등록·수정 화면에서 함께 입력한다. 여러 명은 `엑셀로 일괄 등록`으로 올린다 — [student-import.md](student-import.md).
+- 추가 개인정보(학교·전화번호·보호자·세례, 모두 선택)는 등록·수정 화면에서 함께 입력한다. 전화번호는 학생 저장 뒤 별도 요청으로 저장하며, 이것만 실패하면 시트를 닫고 "학생은 저장됐고 전화번호는 저장되지 않았습니다"를 토스트로 알린다(시트를 열어 두면 다시 등록할 때 학생이 중복된다). 여러 명은 `엑셀로 일괄 등록`으로 올린다 — [student-import.md](student-import.md).
 - 미래 생년월일·범위 밖 보정값은 Server Action과 DB check가 모두 거부한다.
 - **부서 간 이동**: 수정 화면의 반 선택에 "다른 부서: {부서}" 그룹으로 호출자가 관리자인 다른 활성 부서의 반이 함께 나온다(교회 관리자는 모든 활성 부서). 출발(현재 부서)·도착 부서 모두 관리자여야 하고, Server Action(`assertClassesAdministrable`)과 RLS(`students_write`의 using·with check)가 같은 조건을 강제한다. 과거 출석은 당시 반=당시 부서에 남고, 학생 메모는 학생을 따라 도착 부서에서 보인다. 새 학생 등록은 현재 부서 반에만 한다.
 
@@ -158,6 +160,7 @@ type ReorganizeClassesParams = { groups: { name: string; studentIds: string[] }[
 | 설정 | 컬럼 | 기본값 | 효과 |
 | --- | --- | --- | --- |
 | 교사 전체보기 허용 | `teachers_can_view_all` | 켜짐 | 끄면 이 부서 교사는 `teacher_classes`에 매핑된 담당 반만 조회·수정 |
+| 다른 반 전화번호 보기 | `teachers_can_view_other_phones` (0016) | 켜짐 | 끄면 이 부서 교사는 담당 반과 새가족 반 학생의 전화번호만 본다. 교사 전체보기 허용이 꺼져 있으면 토글이 비활성화된다(항상 담당 반과 새가족 반만) |
 | 지각 버튼 표시 | `show_late_button` (신규) | 켜짐 | 끄면 출석 입력·학생 상세의 상태 버튼에서 `지각`이 렌더링되지 않음 |
 | 교사 출석 탭 표시 | `show_teacher_attendance` | 켜짐 | 끄면 출석 입력·통계 화면의 `교사` 탭이 사라진다. 표시만 제어하며 기록과 권한은 그대로다 |
 | 화면 용어 | `term_preset` | 반·교사·학생 | `목장 · 리더 · 청년`을 고르면 이 부서 화면·안내 문구·엑셀의 단어가 바뀌고, 청년 명단 연결과 목장 재편성이 보인다 |

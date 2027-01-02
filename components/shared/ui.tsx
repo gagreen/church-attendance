@@ -65,6 +65,7 @@ export function useAction(showToast: (message: string) => void) {
           showToast(result.error);
           return false;
         }
+        if (result.warning) showToast(result.warning);
         return true;
       } catch (e) {
         console.error('마스터 관리 요청 실패:', e);

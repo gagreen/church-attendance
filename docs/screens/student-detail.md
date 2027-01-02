@@ -45,7 +45,7 @@
 
 ## 학생 정보
 
-상단바와 프로필 메모 사이에 추가 개인정보(학교·학생 전화번호·보호자 이름/관계/전화번호·유아세례·학습·세례/입교) 중 입력된 항목만 보여 준다. 전화번호는 누르면 전화가 걸린다. 이 화면에서는 수정하지 않고, 설정 > 학생 탭에서 부서 관리자가 수정한다. 조회 범위는 학생 행과 같다.
+상단바와 프로필 메모 사이에 추가 개인정보(학교·학생 전화번호·보호자 이름/관계/전화번호·유아세례·학습·세례/입교) 중 입력된 항목만 보여 준다. 전화번호는 누르면 전화가 걸린다. 전화번호를 볼 수 없는 교사에게는 "전화번호는 담당 교사만 볼 수 있습니다"를 표시한다(단어는 부서 용어를 따른다). 이 화면에서는 수정하지 않고, 설정 > 학생 탭에서 부서 관리자가 수정한다. 조회 범위는 학생 행과 같고, 전화번호만 `student_contacts` RLS(`can_view_contacts`)를 따른다 — [권한 모델](../permissions.md).
 
 ## 프로필 메모 (`student_notes`)
 
@@ -99,6 +99,7 @@ type StudentDetailResult = {
     className: string;
     isActive: boolean;
     personalInfo: StudentPersonalInfo; // lib/studentPersonalInfo.ts
+    canViewContacts: boolean; // false면 전화번호를 볼 권한이 없다(미입력과 구분)
   };
   availableYears: number[]; // 이 학생의 기록이 존재하는 연도 목록(드롭다운용)
   notes: { id: string; note: string; authorName: string; createdAt: string }[];
@@ -117,7 +118,7 @@ type StudentDetailResult = {
 
 ## 권한
 
-- **조회**(학생 정보, 메모, 이력): 관리자 / 교사(접근 가능한 반 범위) / 목사님 모두 가능 — 기존 `students_select`, `student_notes_select`, `attendance_select` RLS 정책 그대로 적용.
+- **조회**(학생 정보, 메모, 이력): 관리자 / 교사(접근 가능한 반 범위) / 목사님 모두 가능 — 기존 `students_select`, `student_contacts_select`, `student_notes_select`, `attendance_select` RLS 정책 그대로 적용.
 - **쓰기**(메모 추가·삭제, 출석 인라인 수정): 관리자 / 교사 / 목사님(소속 부서). `student_notes_write`, `attendance_write` RLS가 `can_view_class` 범위로 강제한다.
 
 ## 에러/로딩 상태

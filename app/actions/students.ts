@@ -3,7 +3,7 @@
 import ExcelJS from 'exceljs';
 import { revalidatePath } from 'next/cache';
 import { DEPARTMENT_ADMIN_ERROR, requireDepartmentAdmin, requireTeacher, type Teacher } from '@/lib/auth';
-import { toFailure } from '@/lib/actionResult';
+import { toFailure, type SaveResult } from '@/lib/actionResult';
 import { todayInKST } from '@/lib/date';
 import {
   addStudentNotes,
@@ -14,7 +14,9 @@ import {
   insertStudents,
   listImportMatches,
   listStudentNotes,
+  saveStudentContacts,
   updateStudentRow,
+  type StudentContacts,
 } from '@/lib/db/students';
 import {
   assertClassesAdministrable,
@@ -71,6 +73,7 @@ export type StudentDetailResult = {
     className: string;
     isActive: boolean;
     personalInfo: StudentPersonalInfo;
+    canViewContacts: boolean; // false면 전화번호를 볼 권한이 없다(미입력과 구분)
   };
   availableYears: number[]; // 이 학생의 기록이 존재하는 연도 목록(드롭다운용)
   notes: StudentDetailNote[];
@@ -113,6 +116,7 @@ export async function getStudentDetail(params: GetStudentDetailParams): Promise<
       className: profile.className,
       isActive: profile.isActive,
       personalInfo: profile.personalInfo,
+      canViewContacts: profile.canViewContacts,
     },
     availableYears,
     notes,
@@ -122,8 +126,6 @@ export async function getStudentDetail(params: GetStudentDetailParams): Promise<
     termPreset: department.termPreset,
   };
 }
-
-export type SaveResult = { ok: true } | { ok: false; error: string };
 
 export type AddStudentNoteParams = { studentId: string; note: string };
 
@@ -213,6 +215,21 @@ export async function addNewcomer(params: AddNewcomerParams): Promise<AddNewcome
 const GRADE_OFFSET_ERROR = '학년 보정 값이 올바르지 않습니다.';
 const PERSONAL_INFO_ERROR = '추가 정보 값이 올바르지 않습니다.';
 
+// 학생이 저장된 뒤의 전화번호 저장. 실패를 오류로 돌려주면 폼이 열린 채 남아 다시 등록할 때 학생이 중복되므로
+// 성공 + 경고로 알린다.
+async function saveContactsOrWarn(contacts: StudentContacts, studentTerm: string): Promise<SaveResult> {
+  try {
+    await saveStudentContacts([contacts], false);
+    return { ok: true };
+  } catch (e) {
+    console.error('전화번호 저장 실패:', e);
+    return {
+      ok: true,
+      warning: `${studentTerm}은 저장됐고 전화번호는 저장되지 않았습니다. 수정에서 다시 저장해 주세요.`,
+    };
+  }
+}
+
 export type CreateStudentParams = {
   departmentId: string; // 화면을 렌더할 때의 부서(쿠키의 현재 부서와 다를 수 있다)
   name: string;
@@ -241,7 +258,7 @@ export async function createStudent(params: CreateStudentParams): Promise<SaveRe
 
   try {
     await assertClassesInCurrentDepartment(admin, [params.classId]);
-    await insertStudents([
+    const [studentId] = await insertStudents([
       {
         name,
         classId: params.classId,
@@ -251,8 +268,9 @@ export async function createStudent(params: CreateStudentParams): Promise<SaveRe
         personalInfo,
       },
     ]);
+    const result = await saveContactsOrWarn({ studentId, ...personalInfo }, terms.student);
     revalidatePath('/settings');
-    return { ok: true };
+    return result;
   } catch (e) {
     return toFailure('학생 등록 실패', e, '등록에 실패했습니다. 다시 시도해 주세요.');
   }
@@ -317,8 +335,11 @@ export async function updateStudent(params: UpdateStudentParams): Promise<SaveRe
       isActive: params.isActive,
       personalInfo,
     });
+    const result: SaveResult = personalInfo
+      ? await saveContactsOrWarn({ studentId: params.studentId, ...personalInfo }, terms.student)
+      : { ok: true };
     revalidatePath('/settings');
-    return { ok: true };
+    return result;
   } catch (e) {
     return toFailure('학생 수정 실패', e, '저장에 실패했습니다. 다시 시도해 주세요.');
   }
@@ -420,6 +441,7 @@ export async function commitStudentImport(params: CommitStudentImportParams): Pr
     const creates = plan.filter((p) => p.action === 'create');
     const updates = plan.filter((p) => p.action === 'update');
     const notes: { studentId: string; note: string }[] = [];
+    const contacts: StudentContacts[] = [];
 
     for (const newClass of listNewClasses(plan, departments)) {
       const { departmentId, name, inactiveClassId } = newClass;
@@ -442,7 +464,10 @@ export async function commitStudentImport(params: CommitStudentImportParams): Pr
         }))
       );
       created = ids.length;
-      creates.forEach(({ note }, i) => note && notes.push({ studentId: ids[i], note }));
+      creates.forEach(({ row, note }, i) => {
+        contacts.push({ studentId: ids[i], phone: row.phone, guardianPhone: row.guardianPhone });
+        if (note) notes.push({ studentId: ids[i], note });
+      });
     }
 
     for (const { row, studentId, note } of updates) {
@@ -457,6 +482,7 @@ export async function commitStudentImport(params: CommitStudentImportParams): Pr
         keepBlankPersonalInfo: true,
       });
       updated += 1;
+      contacts.push({ studentId, phone: row.phone, guardianPhone: row.guardianPhone });
       if (note) notes.push({ studentId, note });
     }
 
@@ -464,6 +490,10 @@ export async function commitStudentImport(params: CommitStudentImportParams): Pr
       step = '특이사항 저장';
       await addStudentNotes(notes, teacher.id);
     }
+
+    // 특이사항보다 나중에 저장해서 전화번호가 실패해도 특이사항은 남게 한다.
+    step = '전화번호 저장';
+    await saveStudentContacts(contacts, true);
 
     revalidatePath('/settings');
     return { ok: true, created, updated, skipped: plan.flatMap((p) => (p.action === 'error' ? [p.result] : [])) };
@@ -473,7 +503,7 @@ export async function commitStudentImport(params: CommitStudentImportParams): Pr
     const savedClasses = newClassIds.size > 0 ? `만들거나 다시 활성화한 반 ${newClassIds.size}개와 ` : '';
     return {
       ok: false,
-      error: `${error} ${savedClasses}신규 ${created}명 · 갱신 ${updated}명은 저장됐습니다. 다시 등록하면 이어서 저장됩니다.`,
+      error: `${error} ${savedClasses}신규 ${created}명 · 갱신 ${updated}명은 저장됐지만 전화번호·특이사항은 빠졌을 수 있습니다. 다시 등록하면 이어서 저장됩니다.`,
     };
   }
 }

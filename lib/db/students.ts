@@ -34,27 +34,31 @@ function ageOf(row: AgeColumns, department: Department, date: string) {
 }
 
 const PERSONAL_COLUMNS =
-  'school, phone, guardian_name, guardian_relation, guardian_phone, infant_baptism, catechumen, baptism';
+  'school, guardian_name, guardian_relation, infant_baptism, catechumen, baptism';
+// 볼 수 없는 학생의 전화번호 행은 RLS가 빼므로 null로 온다(미입력과 같은 모양).
+const CONTACT_COLUMNS = 'student_contacts(phone, guardian_phone)';
 
 type PersonalColumns = Pick<
   Tables<'students'>,
   | 'school'
-  | 'phone'
   | 'guardian_name'
   | 'guardian_relation'
-  | 'guardian_phone'
   | 'infant_baptism'
   | 'catechumen'
   | 'baptism'
 >;
 
-function fromPersonalColumns(row: PersonalColumns): StudentPersonalInfo {
+type ContactColumns = Pick<Tables<'student_contacts'>, 'phone' | 'guardian_phone'>;
+
+function fromPersonalColumns(
+  row: PersonalColumns & { student_contacts: ContactColumns | null }
+): StudentPersonalInfo {
   return {
     school: row.school,
-    phone: row.phone,
+    phone: row.student_contacts?.phone ?? null,
     guardianName: row.guardian_name,
     guardianRelation: row.guardian_relation,
-    guardianPhone: row.guardian_phone,
+    guardianPhone: row.student_contacts?.guardian_phone ?? null,
     infantBaptism: row.infant_baptism,
     catechumen: row.catechumen,
     baptism: row.baptism,
@@ -64,10 +68,8 @@ function fromPersonalColumns(row: PersonalColumns): StudentPersonalInfo {
 function toPersonalColumns(info: StudentPersonalInfo): PersonalColumns {
   return {
     school: info.school,
-    phone: info.phone,
     guardian_name: info.guardianName,
     guardian_relation: info.guardianRelation,
-    guardian_phone: info.guardianPhone,
     infant_baptism: info.infantBaptism,
     catechumen: info.catechumen,
     baptism: info.baptism,
@@ -115,6 +117,7 @@ export type StudentProfile = {
   className: string;
   isActive: boolean;
   personalInfo: StudentPersonalInfo;
+  canViewContacts: boolean; // false면 personalInfo의 전화번호는 미입력이 아니라 볼 수 없어서 null이다
 };
 
 // 학생 상세 화면의 상단바용 기본 정보. 출석 입력 화면(listActiveStudents)과 달리 is_active=false인
@@ -129,18 +132,18 @@ export async function getStudentProfile(
 
   const { data, error } = await supabase
     .from('students')
-    .select(`name, class_id, is_active, ${AGE_COLUMNS}, ${PERSONAL_COLUMNS}`)
+    .select(`name, class_id, is_active, ${AGE_COLUMNS}, ${PERSONAL_COLUMNS}, ${CONTACT_COLUMNS}`)
     .eq('id', studentId)
     .maybeSingle();
   if (error) throw new Error(`students 조회 실패: ${error.message}`);
   if (!data) return null;
 
-  const { data: klass, error: classError } = await supabase
-    .from('classes')
-    .select('name')
-    .eq('id', data.class_id)
-    .maybeSingle();
+  const [{ data: klass, error: classError }, { data: canViewContacts, error: contactsError }] = await Promise.all([
+    supabase.from('classes').select('name').eq('id', data.class_id).maybeSingle(),
+    supabase.rpc('can_view_contacts', { target_class_id: data.class_id }),
+  ]);
   if (classError) throw new Error(`classes 조회 실패: ${classError.message}`);
+  if (contactsError) throw new Error(`전화번호 조회 권한 확인 실패: ${contactsError.message}`);
 
   return {
     name: data.name,
@@ -149,6 +152,7 @@ export async function getStudentProfile(
     className: klass?.name ?? '',
     isActive: data.is_active,
     personalInfo: fromPersonalColumns(data),
+    canViewContacts,
   };
 }
 
@@ -276,7 +280,7 @@ export async function listStudentsForAdmin(department: Department, today: string
 
   const { data, error } = await supabase
     .from('students')
-    .select(`id, name, class_id, is_active, enrolled_date, ${AGE_COLUMNS}, ${PERSONAL_COLUMNS}, classes!inner(name, department_id)`)
+    .select(`id, name, class_id, is_active, enrolled_date, ${AGE_COLUMNS}, ${PERSONAL_COLUMNS}, ${CONTACT_COLUMNS}, classes!inner(name, department_id)`)
     .eq('classes.department_id', department.id);
   if (error) throw new Error(`students 조회 실패: ${error.message}`);
 
@@ -332,7 +336,7 @@ export type NewStudent = {
   personalInfo: StudentPersonalInfo;
 };
 
-// 한 문장으로 저장하므로 전부 저장되거나 전부 실패한다. 반환: 넘긴 순서대로의 학생 id.
+// 한 문장으로 저장하므로 전부 저장되거나 전부 실패한다. 전화번호는 saveStudentContacts로 따로 저장한다. 반환: 넘긴 순서대로의 학생 id.
 export async function insertStudents(students: NewStudent[]): Promise<string[]> {
   const supabase = await createClient();
   const rows = students.map(
@@ -353,6 +357,33 @@ export async function insertStudents(students: NewStudent[]): Promise<string[]> 
   return rows.map((r) => r.id);
 }
 
+export type StudentContacts = { studentId: string } & Pick<StudentPersonalInfo, 'phone' | 'guardianPhone'>;
+
+// upsert 한 번에는 같은 컬럼만 담아야 한다(빠진 컬럼은 null로 덮인다). keepBlank면 값이 있는 컬럼만 컬럼별로 나눠
+// 보내 기존 값을 유지하고, 아니면 null까지 그대로 보낸다.
+export function contactBatches(contacts: StudentContacts[], keepBlank: boolean): TablesInsert<'student_contacts'>[][] {
+  const batches = keepBlank
+    ? [
+        contacts.filter((c) => c.phone !== null).map((c) => ({ student_id: c.studentId, phone: c.phone })),
+        contacts
+          .filter((c) => c.guardianPhone !== null)
+          .map((c) => ({ student_id: c.studentId, guardian_phone: c.guardianPhone })),
+      ]
+    : [contacts.map((c) => ({ student_id: c.studentId, phone: c.phone, guardian_phone: c.guardianPhone }))];
+  return batches.filter((batch) => batch.length > 0);
+}
+
+// 학생을 저장한 뒤 별도 요청으로 저장한다. 실패해도 학생은 이미 저장된 상태다.
+export async function saveStudentContacts(contacts: StudentContacts[], keepBlank: boolean): Promise<void> {
+  const supabase = await createClient();
+
+  for (const batch of contactBatches(contacts, keepBlank)) {
+    const { error } = await supabase.from('student_contacts').upsert(batch);
+    if (error) throw new Error(`student_contacts 저장 실패: ${error.message}`);
+  }
+}
+
+// 전화번호는 saveStudentContacts로 따로 저장한다.
 // 반 이동(class_id 변경)은 과거 attendance.class_id를 건드리지 않는다 — 과거 기록은 "그 당시 반" 기준으로
 // 남아야 하므로 students 행만 바꾸면 된다(data-model-guide.md 반 이동 처리).
 export async function updateStudentRow(params: {

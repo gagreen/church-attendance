@@ -6,6 +6,7 @@ import type { TermPreset } from '@/lib/terms';
 
 export type DepartmentSettings = {
   teachersCanViewAll: boolean;
+  teachersCanViewOtherPhones: boolean; // 담당 반이 아닌 학생의 전화번호. teachersCanViewAll이 켜져 있을 때만 적용된다
   showLateButton: boolean;
   showTeacherAttendance: boolean;
   ageDisplay: AgeDisplay;
@@ -23,6 +24,9 @@ export async function updateDepartmentSettings(
 
   const update: TablesUpdate<'departments'> = { updated_by: updatedBy };
   if (patch.teachersCanViewAll !== undefined) update.teachers_can_view_all = patch.teachersCanViewAll;
+  if (patch.teachersCanViewOtherPhones !== undefined) {
+    update.teachers_can_view_other_phones = patch.teachersCanViewOtherPhones;
+  }
   if (patch.showLateButton !== undefined) update.show_late_button = patch.showLateButton;
   if (patch.showTeacherAttendance !== undefined) update.show_teacher_attendance = patch.showTeacherAttendance;
   if (patch.termPreset !== undefined) update.term_preset = patch.termPreset;

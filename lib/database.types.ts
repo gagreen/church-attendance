@@ -243,6 +243,7 @@ export type Database = {
           show_teacher_attendance: boolean
           sort_order: number
           teachers_can_view_all: boolean
+          teachers_can_view_other_phones: boolean
           term_preset: string
           updated_at: string
           updated_by: string | null
@@ -258,6 +259,7 @@ export type Database = {
           show_teacher_attendance?: boolean
           sort_order?: number
           teachers_can_view_all?: boolean
+          teachers_can_view_other_phones?: boolean
           term_preset?: string
           updated_at?: string
           updated_by?: string | null
@@ -273,6 +275,7 @@ export type Database = {
           show_teacher_attendance?: boolean
           sort_order?: number
           teachers_can_view_all?: boolean
+          teachers_can_view_other_phones?: boolean
           term_preset?: string
           updated_at?: string
           updated_by?: string | null
@@ -345,6 +348,32 @@ export type Database = {
           },
         ]
       }
+      student_contacts: {
+        Row: {
+          guardian_phone: string | null
+          phone: string | null
+          student_id: string
+        }
+        Insert: {
+          guardian_phone?: string | null
+          phone?: string | null
+          student_id: string
+        }
+        Update: {
+          guardian_phone?: string | null
+          phone?: string | null
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_contacts_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: true
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       student_notes: {
         Row: {
           created_at: string
@@ -395,13 +424,11 @@ export type Database = {
           grade: string | null
           grade_offset: number
           guardian_name: string | null
-          guardian_phone: string | null
           guardian_relation: string | null
           id: string
           infant_baptism: boolean | null
           is_active: boolean
           name: string
-          phone: string | null
           school: string | null
         }
         Insert: {
@@ -414,13 +441,11 @@ export type Database = {
           grade?: string | null
           grade_offset?: number
           guardian_name?: string | null
-          guardian_phone?: string | null
           guardian_relation?: string | null
           id?: string
           infant_baptism?: boolean | null
           is_active?: boolean
           name: string
-          phone?: string | null
           school?: string | null
         }
         Update: {
@@ -433,13 +458,11 @@ export type Database = {
           grade?: string | null
           grade_offset?: number
           guardian_name?: string | null
-          guardian_phone?: string | null
           guardian_relation?: string | null
           id?: string
           infant_baptism?: boolean | null
           is_active?: boolean
           name?: string
-          phone?: string | null
           school?: string | null
         }
         Relationships: [
@@ -677,6 +700,7 @@ export type Database = {
       can_access_class: { Args: { target_class_id: string }; Returns: boolean }
       can_reset_password: { Args: { target: string }; Returns: boolean }
       can_view_class: { Args: { target_class_id: string }; Returns: boolean }
+      can_view_contacts: { Args: { target_class_id: string }; Returns: boolean }
       class_month_stats: {
         Args: { p_department_id: string; p_month: string }
         Returns: {
