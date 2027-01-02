@@ -6,6 +6,7 @@ import type { TeacherAttendanceRow } from '@/app/actions/teacherAttendance';
 import { ClassPicker } from '@/components/shared/ClassPicker';
 import { TabBar } from '@/components/shared/TabBar';
 import { useTerms } from '@/components/shared/terms';
+import { useTutorial } from '@/components/shared/TutorialTour';
 import { useToast } from '@/components/shared/ui';
 import {
   classToReopen,
@@ -15,6 +16,7 @@ import {
   type StoredAttendanceContext,
 } from '@/lib/attendance/attendanceStorage';
 import { createPendingBuffer } from '@/lib/attendance/pendingBuffer';
+import type { TeacherRole } from '@/lib/db/teachers';
 import type { VersionedEntry, WriteOutcome } from '@/lib/db/versionedWrite';
 import { DatePicker } from './DatePicker';
 import { StudentAttendancePanel, toStudentEntry } from './StudentAttendancePanel';
@@ -98,15 +100,20 @@ function sendOnLeave<R>(
 // 반 선택은 학생 탭에서만 쓴다(교사 탭에서는 숨기고 학생 탭으로 돌아오면 그대로 복원된다).
 export function AttendanceScreen({
   initialContext,
+  role,
+  tutorialSeen,
   userId,
   reviewReadOnly,
 }: {
   initialContext: AttendanceInitialContext;
+  role: TeacherRole;
+  tutorialSeen: boolean;
   userId: string;
   reviewReadOnly: boolean; // 목사님은 출석은 입력하지만 반별 총평 본문은 읽기만 한다.
 }) {
   const terms = useTerms();
   const toast = useToast();
+  const tutorial = useTutorial({ role, screen: 'attendance', autoStart: !tutorialSeen, showToast: toast.show });
   const { classOptions, defaultClassId, defaultDate, showTeacherAttendance } = initialContext;
   const [context, setContext] = useState<StoredAttendanceContext>({
     tab: 'student',
@@ -119,7 +126,8 @@ export function AttendanceScreen({
   const scope = classId === 'all' ? 'all' : 'class';
   const showScopeTabs = classOptions.length > 1;
   // 교사 탭을 쓰지 않는 부서에서는 다른 부서에서 고른(localStorage에 남은) 교사 탭을 무시한다.
-  const tab = showTeacherAttendance ? context.tab : 'student';
+  // 튜토리얼은 학생 탭을 안내하므로 그동안만 학생 탭을 보여주고, 기억된 선택은 바꾸지 않는다.
+  const tab = showTeacherAttendance && !tutorial.active ? context.tab : 'student';
   const defaultDateRef = useRef(defaultDate); // 마운트 시점의 서버 기본값만 쓴다(효과 재실행 방지)
 
   const [unsaved] = useState(() => openUnsaved(`${userId}|${initialContext.departmentId}`));
@@ -190,7 +198,7 @@ export function AttendanceScreen({
       )}
 
       {tab === 'student' && showScopeTabs && (
-        <div className="md:w-72">
+        <div data-tour="scope" className="md:w-72">
           <TabBar
             label="명단 범위"
             tabs={[
@@ -241,6 +249,7 @@ export function AttendanceScreen({
       )}
 
       {toast.node}
+      {tutorial.node}
     </div>
   );
 }

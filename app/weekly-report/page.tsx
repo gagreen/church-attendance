@@ -30,7 +30,7 @@ export default async function WeeklyReportPage({ searchParams }: PageProps<'/wee
           initialContext={initialContext}
           initialSelection={{ classId, weekStart }}
           initialResult={initialResult}
-          isPastor={teacher.role === 'pastor'}
+          role={teacher.role}
           showLate={teacher.department.showLateButton}
         />
       </TermsProvider>

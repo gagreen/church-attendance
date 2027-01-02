@@ -151,7 +151,7 @@ export function WeeklyReviewPanel({
   }
 
   return (
-    <section className="rounded-card border border-edge bg-paper p-3.5 md:p-5">
+    <section data-tour="review" className="rounded-card border border-edge bg-paper p-3.5 md:p-5">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-base font-semibold pc:text-lg">
           이번 주 총평 · {className}

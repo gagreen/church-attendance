@@ -51,13 +51,14 @@ export function AttendancePanelLayout<R extends AttendancePanelRow>({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3.5 pc:grid-cols-[minmax(0,1.9fr)_minmax(310px,1fr)] pc:items-start pc:gap-6">
       <div className="contents pc:grid pc:grid-cols-[minmax(0,1fr)] pc:gap-3.5">
-        <div className="order-1">{filters}</div>
+        <div data-tour="filters" className="order-1">{filters}</div>
 
         <div className="order-3 flex flex-col gap-3.5">
           {loadState === 'loading' && rows.length === 0 && (
             <ul aria-label="명단을 불러오는 중" className="flex flex-col gap-3">
               {Array.from({ length: 5 }).map((_, i) => (
-                <li key={i} className="h-24 animate-pulse rounded-card bg-mint md:h-20" />
+                // 명단이 나오기 전에도 튜토리얼이 같은 자리를 강조하게 한다.
+                <li key={i} data-tour="status" className="h-24 animate-pulse rounded-card bg-mint md:h-20" />
               ))}
             </ul>
           )}

@@ -1,10 +1,12 @@
 'use server';
 
 import { randomInt } from 'node:crypto';
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { changeOwnPassword, getAccess } from '@/lib/auth';
+import { toFailure, type SaveResult } from '@/lib/actionResult';
+import { changeOwnPassword, getAccess, requireTeacher } from '@/lib/auth';
 import { setTemporaryPassword } from '@/lib/db/authUsers';
-import { canResetPassword } from '@/lib/db/teachers';
+import { canResetPassword, markTutorialSeen as markTutorialSeenRow } from '@/lib/db/teachers';
 import { isUuid } from '@/lib/masterValidation';
 import { checkNewPassword, generateTemporaryPassword } from '@/lib/auth/passwordRules';
 
@@ -60,5 +62,18 @@ export async function resetPassword(params: { teacherId: string }): Promise<Rese
   } catch (e) {
     console.error('임시 비밀번호 재설정 실패:', e);
     return { ok: false, error: '재설정에 실패했습니다. 다시 시도해 주세요.' };
+  }
+}
+
+// 첫 접속 튜토리얼을 완료하거나 건너뛴 본인 기록.
+export async function markTutorialSeen(): Promise<SaveResult> {
+  await requireTeacher();
+
+  try {
+    await markTutorialSeenRow();
+    revalidatePath('/');
+    return { ok: true };
+  } catch (e) {
+    return toFailure('튜토리얼 기록 저장 실패', e, '튜토리얼 기록을 저장하지 못했습니다. 다음에 접속하면 다시 보입니다.');
   }
 }

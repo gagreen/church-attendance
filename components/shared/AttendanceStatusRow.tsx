@@ -110,7 +110,7 @@ export function AttendanceStatusRow({
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 md:flex-nowrap md:gap-x-3">
         <div className="min-w-0 max-md:w-full md:flex-1">{leading}</div>
 
-        <div className="flex min-w-0 flex-1 gap-1 md:flex-[1.8] md:gap-1.5">
+        <div data-tour="status" className="flex min-w-0 flex-1 gap-1 md:flex-[1.8] md:gap-1.5">
           {visibleStatuses(showLateButton, status).map((s) => {
             const active = status === s;
             return (

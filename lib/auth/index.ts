@@ -25,6 +25,7 @@ export type Teacher = {
   email: string;
   name: string;
   isChurchAdmin: boolean;
+  tutorialSeen: boolean; // 첫 접속 튜토리얼을 봤는지(계정당 하나)
   department: Department;
   role: TeacherRole;
   memberships: Membership[];
@@ -72,6 +73,7 @@ export const getAccess = cache(async (): Promise<Access> => {
       email: account.email,
       name: account.name,
       isChurchAdmin: account.isChurchAdmin,
+      tutorialSeen: account.tutorialSeen,
       department: current.department,
       role: current.role,
       memberships,
@@ -113,7 +115,9 @@ export async function requireChurchAdmin(): Promise<Account | null> {
   const access = await getAccess();
   if (access.status === 'noDepartment') return access.account;
   const teacher = await requireTeacher();
-  return teacher.isChurchAdmin ? { id: teacher.id, email: teacher.email, name: teacher.name, isActive: true, isChurchAdmin: true } : null;
+  if (!teacher.isChurchAdmin) return null;
+  const { id, email, name, tutorialSeen } = teacher;
+  return { id, email, name, isActive: true, isChurchAdmin: true, tutorialSeen };
 }
 
 export const CHURCH_ADMIN_ERROR = { ok: false, error: '교회 관리자만 할 수 있습니다. 새로고침해 주세요.' } as const;

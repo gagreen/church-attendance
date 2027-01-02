@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { SignOutButton } from '@/components/auth/SignOutButton';
 import { Sheet } from '@/components/shared/Sheet';
+import { TUTORIAL_HREF } from '@/lib/tutorial';
 import { loadTheme, saveTheme, type Theme } from '@/lib/theme';
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -18,10 +19,12 @@ export function AccountMenu({
   name,
   roleLabel,
   canUseNotifications,
+  hasTutorial,
 }: {
   name: string;
   roleLabel: string;
   canUseNotifications: boolean;
+  hasTutorial: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -49,6 +52,11 @@ export function AccountMenu({
           <Link href="/account/password" onClick={close} className={itemClass}>
             비밀번호 변경
           </Link>
+          {hasTutorial && (
+            <Link href={TUTORIAL_HREF} onClick={close} className={itemClass}>
+              튜토리얼 다시 보기
+            </Link>
+          )}
           <ThemePicker />
           <SignOutButton className="min-h-11 w-full rounded-[14px] border border-line px-4 text-left text-[15px] font-semibold" />
         </div>

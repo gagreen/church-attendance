@@ -16,6 +16,8 @@ export default async function Home() {
         <AttendanceScreen
           key={initialContext.departmentId}
           initialContext={initialContext}
+          role={teacher.role}
+          tutorialSeen={teacher.tutorialSeen}
           userId={teacher.id}
           reviewReadOnly={teacher.role === 'pastor'}
         />

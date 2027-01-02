@@ -69,6 +69,7 @@ export function AttendanceSavePanel<R extends AttendancePanelRow>({
         {/* 저장 중·완료에는 초점을 잃지 않도록 disabled 대신 aria-disabled를 쓴다. */}
         <button
           type="button"
+          data-tour="save"
           onClick={idle ? undefined : panel.requestSave}
           disabled={blockedReason !== undefined}
           aria-disabled={idle}

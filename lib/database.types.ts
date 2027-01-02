@@ -629,6 +629,7 @@ export type Database = {
           is_active: boolean
           is_church_admin: boolean
           name: string
+          tutorial_seen_at: string | null
         }
         Insert: {
           created_at?: string
@@ -637,6 +638,7 @@ export type Database = {
           is_active?: boolean
           is_church_admin?: boolean
           name: string
+          tutorial_seen_at?: string | null
         }
         Update: {
           created_at?: string
@@ -645,6 +647,7 @@ export type Database = {
           is_active?: boolean
           is_church_admin?: boolean
           name?: string
+          tutorial_seen_at?: string | null
         }
         Relationships: []
       }
@@ -747,6 +750,7 @@ export type Database = {
           name: string
         }[]
       }
+      mark_tutorial_seen: { Args: never; Returns: undefined }
       move_department: {
         Args: { p_department_id: string; p_direction: number }
         Returns: undefined

@@ -9,6 +9,7 @@ import {
   type WeeklyOverview,
   type WeeklyOverviewInitialContext,
 } from '@/app/actions/weeklyReview';
+import type { TeacherRole } from '@/lib/db/teachers';
 import { addDays, formatDateDotted, formatDateLabel, formatDateTimeLabel } from '@/lib/date';
 import {
   replyAnchor,
@@ -20,6 +21,7 @@ import { STATUS_ORDER } from '@/components/shared/AttendanceStatusRow';
 import { ClassPicker } from '@/components/shared/ClassPicker';
 import { StatusSummary } from '@/components/shared/StatusSummary';
 import { useTerms } from '@/components/shared/terms';
+import { useTutorial } from '@/components/shared/TutorialTour';
 import { inputClass, primaryButtonClass, secondaryButtonClass, useToast } from '@/components/shared/ui';
 
 const cardClass = 'rounded-card border border-edge bg-paper p-3.5 md:p-5';
@@ -32,17 +34,18 @@ export function WeeklyOverviewScreen({
   initialContext,
   initialSelection,
   initialResult,
-  isPastor,
+  role,
   showLate,
 }: {
   initialContext: WeeklyOverviewInitialContext;
   initialSelection: WeeklyOverviewParams; // initialResult를 조회한 주와 반
   initialResult: WeeklyOverview;
-  isPastor: boolean;
+  role: TeacherRole;
   showLate: boolean;
 }) {
   const terms = useTerms();
   const toast = useToast();
+  const tutorial = useTutorial({ role, screen: 'weekly-report', autoStart: false, showToast: toast.show });
   const searchParams = useSearchParams();
   const { classOptions, defaultWeekStart } = initialContext;
   const selection = resolveWeeklyReportSelection(
@@ -163,7 +166,7 @@ export function WeeklyOverviewScreen({
     <div className="mx-auto flex w-full max-w-page flex-1 flex-col gap-3.5 px-3 py-4 md:px-4 md:py-7 pc:px-6">
       <h1 className="text-[28px] font-bold tracking-tight max-md:sr-only">주간보고</h1>
 
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div data-tour="filters" className="flex flex-wrap items-center gap-2.5">
         <div className="flex items-center rounded-[14px] border border-line bg-paper max-md:w-full max-md:justify-between">
           <button type="button" onClick={() => select({ weekStart: addDays(weekStart, -7) })} aria-label="이전 주" className={weekButtonClass}>
             ‹
@@ -269,7 +272,7 @@ export function WeeklyOverviewScreen({
                   </div>
                 )}
 
-                <div className="mt-3 border-t border-edge pt-3">
+                <div data-tour="review" className="mt-3 border-t border-edge pt-3">
                   <h3 className="text-sm font-semibold">
                     총평
                     {card.review.lastModifiedByName && (
@@ -309,7 +312,7 @@ export function WeeklyOverviewScreen({
                   </div>
                 )}
 
-                {isPastor && card.review.reviewId && card.review.body && (
+                {role === 'pastor' && card.review.reviewId && card.review.body && (
                   <ReplyForm
                     id={replyAnchor(card.classId)}
                     label={`${card.className} 답글`}
@@ -326,6 +329,7 @@ export function WeeklyOverviewScreen({
       )}
 
       {toast.node}
+      {tutorial.node}
     </div>
   );
 }
@@ -346,7 +350,7 @@ function ReplyForm({
   onSubmit: () => void;
 }) {
   return (
-    <div className="mt-3 flex flex-col gap-2 border-t border-edge pt-3">
+    <div data-tour="reply" className="mt-3 flex flex-col gap-2 border-t border-edge pt-3">
       <textarea
         id={id}
         aria-label={label}

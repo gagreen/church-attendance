@@ -19,7 +19,7 @@ export type Department = {
 };
 
 // 로그인한 사용자 본인의 계정 행(teachers). 행이 있다는 것만으로는 아무 권한도 없다 — 권한은 부서 소속이 준다.
-export type Account = { id: string; email: string; name: string; isActive: boolean; isChurchAdmin: boolean };
+export type Account = { id: string; email: string; name: string; isActive: boolean; isChurchAdmin: boolean; tutorialSeen: boolean };
 
 export type Membership = { department: Department; role: TeacherRole };
 
@@ -58,12 +58,19 @@ export async function findAccountById(id: string): Promise<Account | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('teachers')
-    .select('id, email, name, is_active, is_church_admin')
+    .select('id, email, name, is_active, is_church_admin, tutorial_seen_at')
     .eq('id', id)
     .maybeSingle();
   if (error) throw new Error(`teachers 조회 실패: ${error.message}`);
   if (!data) return null;
-  return { id: data.id, email: data.email, name: data.name, isActive: data.is_active, isChurchAdmin: data.is_church_admin };
+  return {
+    id: data.id,
+    email: data.email,
+    name: data.name,
+    isActive: data.is_active,
+    isChurchAdmin: data.is_church_admin,
+    tutorialSeen: data.tutorial_seen_at !== null,
+  };
 }
 
 // 본인의 활성 소속. 부서 순서(sort_order → 이름)대로 정렬한다 — 첫 번째가 기본 현재 부서다.
@@ -105,6 +112,13 @@ export async function registerSelf(): Promise<void> {
   const supabase = await createClient();
   const { error } = await supabase.rpc('register_self');
   if (error) throw new Error(`register_self 실패: ${error.message}`);
+}
+
+// 본인이 첫 접속 튜토리얼을 봤다고 기록한다. 이미 기록이 있으면 바꾸지 않는다.
+export async function markTutorialSeen(): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc('mark_tutorial_seen');
+  if (error) throw new Error(`mark_tutorial_seen 실패: ${error.message}`);
 }
 
 // ---------------------------------------------------------------------------------------------

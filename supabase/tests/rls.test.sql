@@ -16,7 +16,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(263);
+select plan(270);
 
 -- 픽스처(postgres 권한): 학생 25명 전원의 출석 1건씩, 청소년부 1반·초등부 사랑반 주간 총평 1건씩
 insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
@@ -1116,6 +1116,29 @@ reset role;
 select is(
   (select array_agg(id) from departments where not reminder_include_review), array['66666666-6666-6666-6666-666666666602'::uuid],
   '리마인드 설정: 부서 관리자는 자기 부서만 수정');
+
+-- ===== 첫 접속 튜토리얼(mark_tutorial_seen) =====
+select set_config('request.jwt.claims', '', true);
+update teachers set tutorial_seen_at = null;
+update teachers set tutorial_seen_at = timestamptz '2026-01-01' where id = '11111111-1111-1111-1111-111111111103';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
+select throws_ok(
+  $$ update teachers set tutorial_seen_at = now() $$, '42501', null, '튜토리얼: 교사는 teachers를 직접 수정 불가');
+select lives_ok($$ select mark_tutorial_seen() $$, '튜토리얼: 교사 본인 기록');
+select isnt((select tutorial_seen_at from teachers), null, '튜토리얼: 본인 기록 조회');
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111103","role":"authenticated"}', true);
+select mark_tutorial_seen();
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
+select lives_ok($$ select mark_tutorial_seen() $$, '튜토리얼: 교역자 본인 기록');
+reset role;
+select is(
+  (select tutorial_seen_at from teachers where id = '11111111-1111-1111-1111-111111111103'), timestamptz '2026-01-01',
+  '튜토리얼: 이미 본 기록은 바꾸지 않는다');
+select is(
+  (select array_agg(right(id::text, 3) order by id) from teachers where tutorial_seen_at is not null), array['102', '103', '105'],
+  '튜토리얼: 다른 사람의 기록은 바뀌지 않는다');
+select ok(not has_function_privilege('anon', 'mark_tutorial_seen()', 'execute'), '튜토리얼: anon 실행 불가');
 
 select * from finish();
 rollback;

@@ -35,6 +35,7 @@ export function AppHeader({ teacher, current }: { teacher: HeaderUser; current?:
             <Link
               key={item.key}
               href={item.href}
+              data-tour={`nav-${item.key}`}
               aria-current={item.key === current ? 'page' : undefined}
               className={`flex min-h-11 items-center justify-center rounded-[14px] font-semibold transition max-md:flex-1 max-md:flex-col max-md:gap-0.5 max-md:text-xs md:gap-1.5 md:px-2.5 md:text-[15px] pc:px-3.5 ${
                 item.key === current ? 'bg-mint text-accent' : 'text-dim hover:bg-mint'
@@ -46,7 +47,12 @@ export function AppHeader({ teacher, current }: { teacher: HeaderUser; current?:
           ))}
         </nav>
 
-        <AccountMenu name={teacher.name} roleLabel={roleLabels[teacher.role]} canUseNotifications={department !== undefined} />
+        <AccountMenu
+          name={teacher.name}
+          roleLabel={roleLabels[teacher.role]}
+          canUseNotifications={department !== undefined}
+          hasTutorial={teacher.role !== 'admin'}
+        />
       </div>
     </header>
   );
