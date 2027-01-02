@@ -22,8 +22,8 @@ function formatRate(rate: number | null): string {
 }
 
 function Delta({ value, unit, label }: { value: number | null; unit: string; label: string }) {
-  if (value === null) return <p className="mt-1 text-xs text-zinc-400">{label} 대비 -</p>;
-  const tone = value > 0 ? 'text-emerald-600 dark:text-emerald-400' : value < 0 ? 'text-red-600 dark:text-red-400' : 'text-zinc-500';
+  if (value === null) return <p className="mt-1 text-xs text-dim">{label} 대비 -</p>;
+  const tone = value > 0 ? 'text-accent' : value < 0 ? 'text-danger' : 'text-dim';
   return (
     <p className={`mt-1 text-xs tabular-nums ${tone}`}>
       {label} 대비 {value > 0 ? '+' : ''}
@@ -35,14 +35,19 @@ function Delta({ value, unit, label }: { value: number | null; unit: string; lab
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-zinc-200 p-3 lg:p-4 dark:border-zinc-800">
-      <p className="text-xs font-medium text-zinc-500">{title}</p>
+    <div className="rounded-card border border-edge bg-paper p-3 lg:p-4">
+      <p className="text-xs font-medium text-dim">{title}</p>
       {children}
     </div>
   );
 }
 
 const big = 'mt-1 text-2xl font-semibold tabular-nums lg:text-3xl';
+
+// 좁은 화면에서는 막대가 화면보다 넓게 이어지므로 최신 막대부터 보이게 한다.
+function scrollToLatest(element: HTMLDivElement | null) {
+  if (element) element.scrollLeft = element.scrollWidth;
+}
 
 function TrendChart({
   title,
@@ -64,55 +69,54 @@ function TrendChart({
   // 모바일은 hover가 없으므로 막대를 탭해 고른 값을 차트 아래 한 줄로 보여준다. 기본은 마지막(최신) 점.
   const [selected, setSelected] = useState(points.length - 1);
   const current = points[selected];
-  const lastIndex = points.length - 1;
-  const midIndex = Math.floor(lastIndex / 2);
 
   return (
-    <section className="rounded-xl border border-zinc-200 p-3 lg:p-4 dark:border-zinc-800" aria-label={title}>
+    <section className="min-w-0 rounded-card border border-edge bg-paper p-3 lg:p-4" aria-label={title}>
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold">{title}</h2>
-        <p className="text-xs text-zinc-500">{caption}</p>
+        <p className="text-xs text-dim">{caption}</p>
       </div>
 
-      <div className="mt-3 grid h-40 grid-cols-12 items-end gap-1 lg:h-48 lg:gap-2">
-        {points.map((p, i) => {
-          const r = ratio(p);
-          return (
-            <button
-              key={p.bucket}
-              type="button"
-              onClick={() => setSelected(i)}
-              title={detail(p)}
-              aria-label={detail(p)}
-              aria-pressed={i === selected}
-              className="flex h-full flex-col items-center justify-end gap-1"
-            >
-              <span className="hidden text-[11px] tabular-nums text-zinc-500 lg:block">{barLabel(p)}</span>
-              {r === null ? (
-                <span className="h-1 w-full rounded-sm border border-dashed border-zinc-300 dark:border-zinc-700" />
-              ) : (
-                <span
-                  className={`w-full rounded-t-sm transition ${
-                    i === selected ? 'bg-blue-600 dark:bg-blue-400' : 'bg-blue-300 hover:bg-blue-400 dark:bg-blue-800 dark:hover:bg-blue-600'
-                  }`}
-                  style={{ height: `${Math.max(2, Math.round(r * 100))}%` }}
-                />
-              )}
-            </button>
-          );
-        })}
+      {/* 막대마다 44px 너비를 지켜 누르기 쉽게 한다. 카드가 그보다 좁으면 막대와 날짜만 함께 가로로 민다. */}
+      <div ref={scrollToLatest} className="mt-3 overflow-x-auto lg:-mx-2">
+        <div className="min-w-[33rem]">
+          <div className="grid h-40 grid-cols-12 items-end lg:h-48">
+            {points.map((p, i) => {
+              const r = ratio(p);
+              return (
+                <button
+                  key={p.bucket}
+                  type="button"
+                  onClick={() => setSelected(i)}
+                  title={detail(p)}
+                  aria-label={detail(p)}
+                  aria-pressed={i === selected}
+                  className="flex h-full flex-col items-center justify-end gap-1 px-0.5 focus-visible:-outline-offset-3! lg:px-1"
+                >
+                  <span className="hidden text-[11px] tabular-nums text-dim lg:block">{barLabel(p)}</span>
+                  {r === null ? (
+                    <span className="h-1 w-full rounded-sm border border-dashed border-line" />
+                  ) : (
+                    <span
+                      className={`w-full rounded-t-sm transition ${
+                        i === selected ? 'bg-accent' : 'bg-accent/40 hover:bg-accent/60'
+                      }`}
+                      style={{ height: `${Math.max(2, Math.round(r * 100))}%` }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-1 grid grid-cols-12 text-center text-[11px] tabular-nums text-dim">
+            {points.map((p) => (
+              <span key={p.bucket}>{xLabel(p)}</span>
+            ))}
+          </div>
+        </div>
       </div>
 
-      <div className="mt-1 grid grid-cols-12 gap-1 text-center text-[11px] tabular-nums text-zinc-500 lg:gap-2">
-        {points.map((p, i) => (
-          // 모바일은 처음·가운데·끝 라벨만(좁은 칸에 겹치지 않게), PC는 전부.
-          <span key={p.bucket} className={i === 0 || i === midIndex || i === lastIndex ? '' : 'invisible lg:visible'}>
-            {xLabel(p)}
-          </span>
-        ))}
-      </div>
-
-      {current && <p className="mt-2 text-xs tabular-nums text-zinc-600 dark:text-zinc-300">{detail(current)}</p>}
+      {current && <p className="mt-2 text-xs tabular-nums text-dim">{detail(current)}</p>}
     </section>
   );
 }
@@ -132,13 +136,13 @@ export function DashboardScreen({ data, onOpenMonthly }: { data: DashboardData; 
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-3 px-4 py-3 lg:max-w-6xl lg:gap-4">
-      <p className="text-right text-xs text-zinc-500">기준: {monthLabel(data.asOf)} {Number(data.asOf.split('-')[2])}일 주</p>
+      <p className="text-right text-xs text-dim">기준: {monthLabel(data.asOf)} {Number(data.asOf.split('-')[2])}일 주</p>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <Card title="이번 주 출석인원">
           <p className={big}>
             {weekRecorded ? s.week!.presentPeople : '-'}
-            <span className="text-base font-normal text-zinc-500"> / {s.week?.activeStudents ?? 0}명</span>
+            <span className="text-base font-normal text-dim"> / {s.week?.activeStudents ?? 0}명</span>
           </p>
           <Delta value={s.peopleDelta} unit="명" label="지난주" />
         </Card>
@@ -153,9 +157,9 @@ export function DashboardScreen({ data, onOpenMonthly }: { data: DashboardData; 
         <Card title="이번 주 입력">
           <p className={big}>
             {s.classesRecorded}
-            <span className="text-base font-normal text-zinc-500"> / {s.classesTotal}{terms.class}</span>
+            <span className="text-base font-normal text-dim"> / {s.classesTotal}{terms.class}</span>
           </p>
-          <p className="mt-1 truncate text-xs text-zinc-500">
+          <p className="mt-1 truncate text-xs text-dim">
             {s.missingClassNames.length === 0 ? `모든 ${terms.class} 입력 완료` : `미입력: ${s.missingClassNames.join(', ')}`}
           </p>
         </Card>
@@ -190,15 +194,15 @@ export function DashboardScreen({ data, onOpenMonthly }: { data: DashboardData; 
         />
       </div>
 
-      <section className="rounded-xl border border-zinc-200 p-3 lg:p-4 dark:border-zinc-800" aria-labelledby="class-compare">
+      <section className="rounded-card border border-edge bg-paper p-3 lg:p-4" aria-labelledby="class-compare">
         <div className="flex items-baseline justify-between gap-2">
           <h2 id="class-compare" className="text-sm font-semibold">
             {terms.class}별 비교 — 최근 4주
           </h2>
-          <p className="text-xs text-zinc-500">{terms.class}을 누르면 월별 상세</p>
+          <p className="text-xs text-dim">{terms.class}을 누르면 월간 상세</p>
         </div>
         {data.classes.length === 0 ? (
-          <p className="py-6 text-center text-sm text-zinc-400">조회할 수 있는 {terms.class}이 없습니다.</p>
+          <p className="py-6 text-center text-sm text-dim">조회할 수 있는 {terms.class}이 없습니다.</p>
         ) : (
           <ul className="mt-2 flex flex-col">
             {data.classes.map((c) => (
@@ -206,17 +210,17 @@ export function DashboardScreen({ data, onOpenMonthly }: { data: DashboardData; 
                 <button
                   type="button"
                   onClick={onOpenMonthly}
-                  className="grid w-full grid-cols-[4.5rem_1fr_4.5rem] items-center gap-x-3 gap-y-1 rounded-lg px-2 py-2 text-left hover:bg-zinc-50 lg:grid-cols-[6rem_1fr_5rem_18rem] dark:hover:bg-zinc-900"
+                  className="grid min-h-11 w-full grid-cols-[4.5rem_1fr_4.5rem] items-center gap-x-3 gap-y-1 rounded-lg px-2 py-2 text-left hover:bg-mint lg:grid-cols-[6rem_1fr_5rem_18rem]"
                 >
                   <span className="truncate text-sm font-medium">{c.className}</span>
-                  <span className="h-3 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                  <span className="h-3 overflow-hidden rounded-full bg-mint">
                     {c.presentRate !== null && (
-                      <span className="block h-full rounded-full bg-blue-500 dark:bg-blue-400" style={{ width: `${c.presentRate}%` }} />
+                      <span className="block h-full rounded-full bg-accent" style={{ width: `${c.presentRate}%` }} />
                     )}
                   </span>
                   <span className="text-right text-sm font-semibold tabular-nums">{formatRate(c.presentRate)}</span>
                   {/* 모바일은 상태별 건수를 막대 아래 줄로 내린다. */}
-                  <span className="col-span-3 text-xs text-zinc-500 lg:col-span-1">
+                  <span className="col-span-3 text-xs text-dim lg:col-span-1">
                     <CountsLine counts={c.counts} />
                   </span>
                 </button>

@@ -90,7 +90,7 @@ export function ReorganizeSheet({
     <Sheet open wide onClose={close} title={`${terms.class} 재편성`}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <fieldset disabled={pending} className="flex flex-col gap-2">
-          <legend className="mb-2 text-xs font-medium text-zinc-500">새 {terms.class} 이름</legend>
+          <legend className="mb-2 text-xs font-medium text-dim">새 {terms.class} 이름</legend>
           {groups.map((g, i) => (
             <div key={g.key} className="flex items-center gap-2">
               <input
@@ -104,7 +104,7 @@ export function ReorganizeSheet({
                 }
                 className={inputClass}
               />
-              <span className="w-10 shrink-0 text-right text-xs text-zinc-500">
+              <span className="w-10 shrink-0 text-right text-xs text-dim">
                 {activeStudents.filter((s) => assigned[s.id] === g.key).length}명
               </span>
               <button
@@ -135,21 +135,21 @@ export function ReorganizeSheet({
         )}
 
         <fieldset disabled={pending} className="flex flex-col">
-          <legend className="mb-1 text-xs font-medium text-zinc-500">
+          <legend className="mb-1 text-xs font-medium text-dim">
             {terms.student}별 새 {terms.class}
           </legend>
-          {activeStudents.length === 0 && <p className="py-3 text-sm text-zinc-400">활성 {terms.student}이 없습니다.</p>}
+          {activeStudents.length === 0 && <p className="py-3 text-sm text-dim">활성 {terms.student}이 없습니다.</p>}
           {activeStudents.map((s) => (
             <label
               key={s.id}
-              className="flex items-center justify-between gap-3 border-t border-zinc-100 py-2 dark:border-zinc-800"
+              className="flex items-center justify-between gap-3 border-t border-edge py-2"
             >
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium">
                   {s.name}
-                  {leaderStudentIds.has(s.id) && <span className="ml-1.5 text-xs font-normal text-zinc-500">{terms.teacher}</span>}
+                  {leaderStudentIds.has(s.id) && <span className="ml-1.5 text-xs font-normal text-dim">{terms.teacher}</span>}
                 </span>
-                <span className="block truncate text-xs text-zinc-500">
+                <span className="block truncate text-xs text-dim">
                   {s.gradeLabel ? `${s.gradeLabel} · ` : ''}
                   {s.className}
                 </span>
@@ -170,7 +170,7 @@ export function ReorganizeSheet({
           ))}
         </fieldset>
 
-        <p className="text-xs text-zinc-500" role="status">
+        <p className="text-xs text-dim" role="status">
           {missingName
             ? `새 ${terms.class} 이름을 모두 입력해 주세요.`
             : unassignedCount > 0

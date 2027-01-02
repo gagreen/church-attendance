@@ -20,9 +20,11 @@ type LoadState = 'loading' | 'ready' | 'error';
 export function StudentDetailScreen({
   studentId,
   initialDetail,
+  backHref,
 }: {
   studentId: string;
   initialDetail: StudentDetailResult;
+  backHref: string;
 }) {
   const [detail, setDetail] = useState(initialDetail);
   const [year, setYear] = useState(initialDetail.availableYears[0]);
@@ -170,12 +172,12 @@ export function StudentDetailScreen({
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="border-b border-zinc-200 dark:border-zinc-800">
+      <header className="border-b border-edge">
         <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-3">
           <Link
-            href="/"
+            href={backHref}
             aria-label="뒤로가기"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-lg hover:bg-mint"
           >
             ←
           </Link>
@@ -183,12 +185,12 @@ export function StudentDetailScreen({
             <p className="flex items-center gap-2 truncate text-base font-semibold">
               {detail.student.name}
               {!detail.student.isActive && (
-                <span className="shrink-0 rounded-full bg-zinc-200 px-2 py-0.5 text-xs font-normal text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                <span className="shrink-0 rounded-full bg-edge px-2 py-0.5 text-xs font-normal text-dim">
                   비활성
                 </span>
               )}
             </p>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-dim">
               {detail.student.gradeLabel ?? '미지정'} · {detail.student.className}
             </p>
           </div>
@@ -197,7 +199,7 @@ export function StudentDetailScreen({
 
       <PersonalInfoSection info={detail.student.personalInfo} canViewContacts={detail.student.canViewContacts} />
 
-      <section className="mx-auto w-full max-w-3xl border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+      <section className="mx-auto w-full max-w-3xl border-b border-edge px-4 py-3">
         <h2 className="mb-2 text-sm font-semibold">프로필 메모</h2>
 
         <div className="mb-3 flex gap-2">
@@ -210,26 +212,26 @@ export function StudentDetailScreen({
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleAddNote();
             }}
             placeholder="새 메모 추가..."
-            className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-line px-3 py-2 text-base md:text-sm"
           />
           <button
             type="button"
             onClick={handleAddNote}
             disabled={noteSaving || noteDraft.trim() === ''}
-            className="shrink-0 rounded-lg bg-sky-700 px-3 py-2 text-sm font-medium text-white/95 transition hover:bg-sky-800 dark:bg-sky-800 dark:text-sky-50 dark:hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-11 shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-on-accent transition hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             등록
           </button>
         </div>
 
         {detail.notes.length === 0 ? (
-          <p className="text-sm text-zinc-400">등록된 메모가 없습니다.</p>
+          <p className="text-sm text-dim">등록된 메모가 없습니다.</p>
         ) : (
           <ul className="flex flex-col gap-3">
             {detail.notes.map((n) => (
               <li key={n.id} className="flex items-start justify-between gap-2 text-sm">
                 <div className="min-w-0">
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-dim">
                     {formatDateDotted(n.createdAt)} · {n.authorName}
                   </p>
                   <p className="whitespace-pre-wrap break-words">{n.note}</p>
@@ -238,7 +240,7 @@ export function StudentDetailScreen({
                   type="button"
                   onClick={() => handleDeleteNote(n.id)}
                   disabled={deletingNoteIds.has(n.id)}
-                  className="shrink-0 rounded-lg px-2 py-1 text-xs text-zinc-500 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
+                  className="min-h-11 min-w-11 shrink-0 rounded-lg px-2 py-1 text-xs text-dim transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-red-950/30"
                 >
                   {deletingNoteIds.has(n.id) ? '삭제 중…' : '삭제'}
                 </button>
@@ -254,7 +256,7 @@ export function StudentDetailScreen({
           <select
             value={year}
             onChange={(e) => changeYear(Number(e.target.value))}
-            className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-sm font-medium dark:border-zinc-700 dark:bg-zinc-900"
+            className="min-h-11 rounded-lg border border-line bg-paper px-2 py-1 text-sm font-medium"
           >
             {detail.availableYears.map((y) => (
               <option key={y} value={y}>
@@ -263,7 +265,7 @@ export function StudentDetailScreen({
             ))}
           </select>
         </div>
-        <p className="mb-3 text-xs text-zinc-500">
+        <p className="mb-3 text-xs text-dim">
           출석 {detail.summary.출석}
           {(detail.showLateButton || detail.summary.지각 > 0) && <> · 지각 {detail.summary.지각}</>} · 결석{' '}
           {detail.summary.결석} · 공예배 {detail.summary.공예배}
@@ -275,7 +277,7 @@ export function StudentDetailScreen({
             <button
               type="button"
               onClick={() => load(year)}
-              className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-950/40"
+              className="min-h-11 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-950/40"
             >
               다시 시도
             </button>
@@ -283,7 +285,7 @@ export function StudentDetailScreen({
         )}
 
         {loadState !== 'error' && detail.attendanceHistory.length === 0 && (
-          <p className="py-8 text-center text-sm text-zinc-400">{year}년 기록이 없습니다.</p>
+          <p className="py-8 text-center text-sm text-dim">{year}년 기록이 없습니다.</p>
         )}
 
         {loadState !== 'error' && detail.attendanceHistory.length > 0 && (
@@ -292,7 +294,7 @@ export function StudentDetailScreen({
               <AttendanceStatusRow
                 key={row.date}
                 leading={
-                  <p className="w-[5.5rem] shrink-0 text-xs font-medium text-zinc-600 sm:w-24 sm:text-sm dark:text-zinc-300">
+                  <p className="w-[5.5rem] shrink-0 text-xs font-medium text-dim sm:w-24 sm:text-sm">
                     {formatDateLabel(row.date)}
                   </p>
                 }
@@ -312,8 +314,8 @@ export function StudentDetailScreen({
       </section>
 
       {toast && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-          <div className="pointer-events-auto rounded-lg bg-zinc-900 px-4 py-2 text-sm text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900">
+        <div className="pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center px-4">
+          <div className="pointer-events-auto rounded-lg bg-accent px-4 py-2 text-sm text-on-accent shadow-lg">
             {toast}
           </div>
         </div>
@@ -329,18 +331,18 @@ function PersonalInfoSection({ info, canViewContacts }: { info: StudentPersonalI
   const flags = PERSONAL_BOOLEAN_FIELDS.filter(({ key }) => info[key] !== null);
 
   return (
-    <section className="mx-auto w-full max-w-3xl border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+    <section className="mx-auto w-full max-w-3xl border-b border-edge px-4 py-3">
       <h2 className="mb-2 text-sm font-semibold">{terms.student} 정보</h2>
       {texts.length + flags.length === 0 ? (
-        canViewContacts && <p className="text-sm text-zinc-400">등록된 정보가 없습니다.</p>
+        canViewContacts && <p className="text-sm text-dim">등록된 정보가 없습니다.</p>
       ) : (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
           {texts.map(({ key, label }) => (
             <div key={key} className="min-w-0">
-              <dt className="text-xs text-zinc-400">{label.replace('학생', terms.student)}</dt>
+              <dt className="text-xs text-dim">{label.replace('학생', terms.student)}</dt>
               <dd className="break-words">
                 {key === 'phone' || key === 'guardianPhone' ? (
-                  <a href={`tel:${info[key]}`} className="underline underline-offset-2">
+                  <a href={`tel:${info[key]}`} className="inline-flex min-h-11 items-center underline underline-offset-2">
                     {info[key]}
                   </a>
                 ) : (
@@ -351,14 +353,14 @@ function PersonalInfoSection({ info, canViewContacts }: { info: StudentPersonalI
           ))}
           {flags.map(({ key, label }) => (
             <div key={key}>
-              <dt className="text-xs text-zinc-400">{label}</dt>
+              <dt className="text-xs text-dim">{label}</dt>
               <dd>{info[key] ? 'O' : 'X'}</dd>
             </div>
           ))}
         </dl>
       )}
       {!canViewContacts && (
-        <p className="mt-2 text-xs text-zinc-500">전화번호는 담당 {terms.teacher}만 볼 수 있습니다.</p>
+        <p className="mt-2 text-xs text-dim">전화번호는 담당 {terms.teacher}만 볼 수 있습니다.</p>
       )}
     </section>
   );

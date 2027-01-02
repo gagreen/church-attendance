@@ -47,70 +47,72 @@ export function DepartmentsTab({ data, showToast }: { data: ChurchAdminData; sho
   }
 
   return (
-    <>
-      <SectionHeader
-        title={`부서 (${data.departments.length})`}
-        action={
-          <button type="button" onClick={() => setForm('new')} className={secondaryButtonClass}>
-            + 새 부서
-          </button>
-        }
-      />
-      {data.departments.length === 0 ? (
-        <p className="py-6 text-center text-sm text-zinc-400">등록된 부서가 없습니다.</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {data.departments.map((d, i) => (
-            <li
-              key={d.id}
-              className={`rounded-xl border p-3 ${
-                d.isActive
-                  ? 'border-zinc-200 dark:border-zinc-800'
-                  : 'border-zinc-200 bg-zinc-50 opacity-70 dark:border-zinc-800 dark:bg-zinc-900/40'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <p className="min-w-0 truncate text-sm font-semibold">
-                  {d.name}
-                  {!d.isActive && <span className="ml-1.5 text-xs font-normal text-zinc-500">(비활성)</span>}
-                  <span className="ml-1.5 text-xs font-normal text-zinc-500">
-                    소속 {d.activeMemberCount}명 · 반 {d.activeClassCount}개
-                  </span>
-                </p>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  aria-label={`${d.name} 위로`}
-                  disabled={pending || i === 0}
-                  onClick={() => run(() => moveDepartment({ departmentId: d.id, direction: 'up' }))}
-                  className={secondaryButtonClass}
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  aria-label={`${d.name} 아래로`}
-                  disabled={pending || i === data.departments.length - 1}
-                  onClick={() => run(() => moveDepartment({ departmentId: d.id, direction: 'down' }))}
-                  className={secondaryButtonClass}
-                >
-                  ↓
-                </button>
-                <button type="button" onClick={() => setForm(d)} className={secondaryButtonClass}>
-                  이름 수정
-                </button>
-                <button type="button" disabled={pending} onClick={() => toggleDepartment(d)} className={secondaryButtonClass}>
-                  {d.isActive ? '비활성화' : '다시 활성화'}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-3 text-xs text-zinc-400">
-        순서는 헤더 부서 선택에 그대로 쓰입니다. 비활성 부서는 일상 업무에서만 빠지고 기록은 유지됩니다.
-      </p>
+    <div className="flex flex-col gap-3.5">
+      <section className="rounded-card border border-edge bg-paper p-3.5 md:p-5">
+        <SectionHeader
+          title={`부서 관리 (${data.departments.length})`}
+          action={
+            <button type="button" onClick={() => setForm('new')} className={secondaryButtonClass}>
+              + 새 부서
+            </button>
+          }
+        />
+        {data.departments.length === 0 ? (
+          <p className="py-6 text-center text-sm text-dim">등록된 부서가 없습니다.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {data.departments.map((d, i) => (
+              <li
+                key={d.id}
+                className={`rounded-card border p-3 ${
+                  d.isActive
+                    ? 'border-edge bg-paper'
+                    : 'border-edge bg-mint/50 opacity-70'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="min-w-0 truncate text-sm font-semibold">
+                    {d.name}
+                    {!d.isActive && <span className="ml-1.5 text-xs font-normal text-dim">(비활성)</span>}
+                    <span className="ml-1.5 text-xs font-normal text-dim">
+                      소속 {d.activeMemberCount}명 · 반 {d.activeClassCount}개
+                    </span>
+                  </p>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={`${d.name} 위로`}
+                    disabled={pending || i === 0}
+                    onClick={() => run(() => moveDepartment({ departmentId: d.id, direction: 'up' }))}
+                    className={secondaryButtonClass}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${d.name} 아래로`}
+                    disabled={pending || i === data.departments.length - 1}
+                    onClick={() => run(() => moveDepartment({ departmentId: d.id, direction: 'down' }))}
+                    className={secondaryButtonClass}
+                  >
+                    ↓
+                  </button>
+                  <button type="button" onClick={() => setForm(d)} className={secondaryButtonClass}>
+                    이름 수정
+                  </button>
+                  <button type="button" disabled={pending} onClick={() => toggleDepartment(d)} className={secondaryButtonClass}>
+                    {d.isActive ? '비활성화' : '다시 활성화'}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 text-xs text-dim">
+          순서는 헤더 부서 선택에 그대로 쓰입니다. 비활성 부서는 일상 업무에서만 빠지고 기록은 유지됩니다.
+        </p>
+      </section>
 
       <AccountsSection
         accounts={data.accounts}
@@ -128,7 +130,7 @@ export function DepartmentsTab({ data, showToast }: { data: ChurchAdminData; sho
           run={run}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -153,7 +155,7 @@ function AccountsSection({
   function toggleChurchAdmin(a: AccountAdminRow) {
     const message = a.isChurchAdmin
       ? `${describe(a)}\n\n교회 관리자에서 해제할까요? 위 소속의 역할 권한만 남고, 부서·계정 관리와 소속 없는 부서의 관리 권한이 사라집니다.` +
-        (a.id === currentTeacherId ? '\n본인은 이 부서 탭에 더 이상 접근할 수 없습니다.' : '')
+        (a.id === currentTeacherId ? '\n본인은 교회 관리 탭에 더 이상 접근할 수 없습니다.' : '')
       : `${describe(a)}\n\n교회 관리자로 지정할까요? 모든 부서(비활성 포함)의 관리자 권한과 부서·계정 관리 권한을 갖게 됩니다.`;
     if (!window.confirm(message)) return;
     void run(() => updateAccount({ teacherId: a.id, isChurchAdmin: !a.isChurchAdmin }));
@@ -168,25 +170,25 @@ function AccountsSection({
   }
 
   return (
-    <section className="mt-8">
-      <SectionHeader title={`계정 (${accounts.length})`} />
+    <section className="rounded-card border border-edge bg-paper p-3.5 md:p-5">
+      <SectionHeader title={`계정 관리 (${accounts.length})`} />
       <ul className="flex flex-col gap-2">
         {accounts.map((a) => {
           const isSelf = a.id === currentTeacherId;
           return (
             <li
               key={a.id}
-              className={`rounded-xl border p-3 ${
+              className={`rounded-card border p-3 ${
                 a.isActive
-                  ? 'border-zinc-200 dark:border-zinc-800'
-                  : 'border-zinc-200 bg-zinc-50 opacity-70 dark:border-zinc-800 dark:bg-zinc-900/40'
+                  ? 'border-edge bg-paper'
+                  : 'border-edge bg-mint/50 opacity-70'
               }`}
             >
               <p className="truncate text-sm font-semibold">
                 {a.name}
-                {isSelf && <span className="ml-1.5 text-xs font-normal text-zinc-500">(본인)</span>}
+                {isSelf && <span className="ml-1.5 text-xs font-normal text-dim">(본인)</span>}
                 {a.isChurchAdmin && (
-                  <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                  <span className="ml-1.5 rounded bg-mint px-1.5 py-0.5 text-xs font-medium text-accent">
                     교회 관리자
                   </span>
                 )}
@@ -196,8 +198,8 @@ function AccountsSection({
                   </span>
                 )}
               </p>
-              <p className="truncate text-xs text-zinc-500">{a.email}</p>
-              <p className="truncate text-xs text-zinc-500">
+              <p className="truncate text-xs text-dim">{a.email}</p>
+              <p className="truncate text-xs text-dim">
                 {a.memberships.length > 0
                   ? a.memberships
                       .map((m) => `${m.departmentName}${m.departmentActive ? '' : '(비활성)'} ${ROLE_LABELS[m.role]}`)
@@ -227,8 +229,8 @@ function AccountsSection({
           );
         })}
       </ul>
-      <p className="mt-3 text-xs text-zinc-400">
-        부서 관리자는 각 부서의 교사 탭에서 역할로 정합니다. 활성 교회 관리자는 최소 1명이 있어야 합니다.
+      <p className="mt-3 text-xs text-dim">
+        부서 관리자는 각 부서의 교사(리더) 탭에서 역할로 정합니다. 활성 교회 관리자는 최소 1명이 있어야 합니다.
       </p>
     </section>
   );

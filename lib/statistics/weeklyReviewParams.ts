@@ -24,3 +24,33 @@ export function parseWeeklyOverviewParams(classId: unknown, weekStart: unknown):
   if (typeof weekStart !== 'string' || !isValidDate(weekStart) || !isSunday(weekStart)) return null;
   return { classId, weekStart };
 }
+
+export type WeeklyReportSelection = WeeklyOverviewParams & { invalid: boolean };
+
+// 주간보고 주소의 선택값. 빠진 값은 기본값(이번 주, 전체)으로 채우고, 틀린 날짜나 볼 수 없는 반은 기본값으로 되돌리면서
+// invalid로 알린다. 서버의 첫 조회와 화면의 필터가 같은 값을 쓰도록 양쪽에서 이 함수를 부른다.
+export function resolveWeeklyReportSelection(
+  query: { classId?: string | null; weekStart?: string | null },
+  allowedClassIds: string[],
+  defaultWeekStart: string
+): WeeklyReportSelection {
+  const classId = query.classId ?? 'all';
+  const weekStart = query.weekStart ?? defaultWeekStart;
+  const classOk = classId === 'all' || allowedClassIds.includes(classId);
+  const weekOk = parseWeeklyOverviewParams('all', weekStart) !== null;
+
+  return {
+    classId: classOk ? classId : 'all',
+    weekStart: weekOk ? weekStart : defaultWeekStart,
+    invalid: !classOk || !weekOk,
+  };
+}
+
+export function weeklyReportHref(selection: WeeklyOverviewParams): string {
+  return `/weekly-report?weekStart=${selection.weekStart}&classId=${selection.classId}`;
+}
+
+// 목사님 답글 입력란의 id이자 주소의 앵커.
+export function replyAnchor(classId: string): string {
+  return `reply-${classId}`;
+}

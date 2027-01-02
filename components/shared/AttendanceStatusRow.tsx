@@ -10,35 +10,12 @@ export const STATUS_ORDER: AttendanceStatus[] = [
   "공예배",
 ];
 
-// idle: 선택 전에도 상태별로 구분되도록 은은한 색(옅은 배경/테두리/글자색)을 준다. active: 선택되면 진하게 채운다.
-export const STATUS_STYLE: Record<
-  AttendanceStatus,
-  { icon: string; idle: string; active: string }
-> = {
-  출석: {
-    icon: "✅",
-    idle: "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50",
-    active:
-      "border-emerald-700 bg-emerald-700 text-white/95 dark:border-emerald-800 dark:bg-emerald-800 dark:text-emerald-50",
-  },
-  지각: {
-    icon: "⏰",
-    idle: "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/50",
-    active:
-      "border-amber-700 bg-amber-700 text-white/95 dark:border-amber-800 dark:bg-amber-800 dark:text-amber-50",
-  },
-  결석: {
-    icon: "❌",
-    idle: "border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300 dark:hover:bg-rose-950/50",
-    active:
-      "border-rose-700 bg-rose-700 text-white/95 dark:border-rose-800 dark:bg-rose-800 dark:text-rose-50",
-  },
-  공예배: {
-    icon: "⭐️",
-    idle: "border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-300 dark:hover:bg-sky-950/50",
-    active:
-      "border-sky-700 bg-sky-700 text-white/95 dark:border-sky-800 dark:bg-sky-800 dark:text-sky-50",
-  },
+// 선택된 버튼·상태 배지의 채움색(흰 글자와 4.5:1 이상)과 요약 숫자의 글자색. 어두운 화면의 숫자는 본문 색을 쓴다.
+export const STATUS_STYLE: Record<AttendanceStatus, { fill: string; text: string }> = {
+  출석: { fill: "border-transparent bg-[#087452] text-white", text: "text-[#087452] dark:text-ink" },
+  지각: { fill: "border-transparent bg-[#a45c00] text-white", text: "text-[#9a5600] dark:text-ink" },
+  결석: { fill: "border-transparent bg-[#bd443e] text-white", text: "text-[#b53f39] dark:text-ink" },
+  공예배: { fill: "border-transparent bg-[#315fa1] text-white", text: "text-[#315fa1] dark:text-ink" },
 };
 
 const COMMENT_DEBOUNCE_MS = 500;
@@ -114,41 +91,43 @@ export function AttendanceStatusRow({
   const unchecked = status === null;
   const commentDisabled = unchecked;
 
-  // 이미 한 번 처리된 출석을 다시 누르면(본인이든 다른 교사든) 실수로 바꾸지 않도록 확인을 받는다.
+  // 이미 처리된 출석은 실수로 바꾸지 않도록 확인을 받는다. 이 화면에서 직접 고른 값은 잘못 누른 것을
+  // 바로 고칠 수 있게 묻지 않는다(반·날짜를 바꾸거나 화면을 벗어나면 다시 묻는다).
+  const [pickedStatus, setPickedStatus] = useState<AttendanceStatus | null>(null);
+
   function handleStatusClick(next: AttendanceStatus) {
-    if (!unchecked && !window.confirm('이미 처리된 출석입니다. 정말로 변경하시겠습니까?')) return;
+    if (next === status) return;
+    if (!unchecked && status !== pickedStatus && !window.confirm('이미 처리된 출석입니다. 정말로 변경하시겠습니까?')) return;
+    setPickedStatus(next);
     onStatusChange(next);
   }
 
   return (
     <li
-      className={`relative rounded-xl border p-2 sm:p-3 ${
-        unchecked
-          ? "border-red-100 bg-red-50/60 dark:border-red-950/40 dark:bg-red-950/10"
-          : "border-zinc-200 dark:border-zinc-800"
-      }`}
+      className={`relative rounded-card border border-edge p-3.5 shadow-[0_4px_15px_#55442d08] md:p-4 ${unchecked ? "bg-missing" : "bg-paper"}`}
     >
-      <div className="flex items-center gap-x-2 sm:gap-x-3">
-        {leading}
+      {/* 모바일은 이름을 첫 줄, 상태 버튼과 코멘트를 다음 줄에 둔다. */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 md:flex-nowrap md:gap-x-3">
+        <div className="min-w-0 max-md:w-full md:flex-1">{leading}</div>
 
-        <div className="flex min-w-0 flex-1 gap-1 sm:gap-1.5">
+        <div className="flex min-w-0 flex-1 gap-1 md:flex-[1.8] md:gap-1.5">
           {visibleStatuses(showLateButton, status).map((s) => {
             const active = status === s;
-            const style = STATUS_STYLE[s];
             return (
               <button
                 key={s}
                 type="button"
                 onClick={() => handleStatusClick(s)}
                 aria-pressed={active}
-                className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-0.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-60 sm:px-1 sm:text-xs ${
-                  active ? style.active : style.idle
+                className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-0.5 whitespace-nowrap rounded-full border px-0.5 text-[13px] font-semibold transition md:text-sm ${
+                  active ? STATUS_STYLE[s].fill : "border-line bg-paper text-ink hover:bg-mint"
                 }`}
               >
-                {/* 모바일은 폭이 좁아 글자를 한 줄로 유지하려고 아이콘을 숨긴다(sm 이상에서만 표시). */}
-                <span aria-hidden="true" className="hidden sm:inline">
-                  {style.icon}
-                </span>
+                {active && (
+                  <span aria-hidden="true" className="text-[11px]">
+                    ✓
+                  </span>
+                )}
                 {s}
               </button>
             );
@@ -158,27 +137,34 @@ export function AttendanceStatusRow({
         <button
           type="button"
           onClick={commentDisabled ? onCommentBlockedTap : onToggleComment}
-          aria-label="코멘트"
-          className={`grid h-11 w-10 shrink-0 place-items-center rounded-lg text-lg sm:w-11 ${
+          aria-label={comment ? "코멘트 있음" : "코멘트"}
+          aria-expanded={commentOpen && !commentDisabled}
+          className={`grid h-11 w-11 shrink-0 place-items-center rounded-[14px] ${
             commentDisabled
-              ? "cursor-not-allowed text-zinc-300 dark:text-zinc-700"
+              ? "cursor-not-allowed text-dim/60"
               : comment
-                ? "bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300"
-                : "text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                ? "bg-mint text-accent"
+                : "text-accent hover:bg-mint"
           }`}
         >
-          💬
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="h-[21px] w-[21px] fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1.8]"
+          >
+            <path d="M3 4h18v13H11l-6 4v-4H3z M8 10h.1M12 10h.1M16 10h.1" />
+          </svg>
         </button>
 
         {saving ? (
-          <span className="absolute right-2 top-1 text-[10px] text-zinc-400">
+          <span className="absolute right-3.5 top-1 text-xs text-dim">
             저장 중…
           </span>
         ) : (
           dirty && (
             <span
-              className="absolute right-2 top-1 text-[10px] text-amber-600 dark:text-amber-400"
-              title="아직 서버에 저장되지 않았습니다 — 출석 종료를 누르거나 화면을 벗어나면 저장됩니다"
+              className="absolute right-3.5 top-1 text-xs text-amber-800 dark:text-amber-300"
+              title="아직 서버에 저장되지 않았습니다 — 저장 버튼을 누르거나 화면을 벗어나면 저장됩니다"
             >
               변경됨
             </span>
@@ -193,8 +179,9 @@ export function AttendanceStatusRow({
             value={draft}
             onChange={(e) => scheduleCommit(e.target.value)}
             onBlur={(e) => commitNow(e.target.value)}
+            aria-label="당일 코멘트"
             placeholder="코멘트 (예: 병원 진료로 늦음)"
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm disabled:bg-zinc-50 disabled:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:disabled:bg-zinc-950"
+            className="min-h-11 w-full rounded-[14px] border border-line bg-paper px-3 py-2 text-base md:text-sm"
           />
         </div>
       )}

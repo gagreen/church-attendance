@@ -6,7 +6,7 @@ import { SettingsScreen } from '@/components/settings/SettingsScreen';
 import { TermsProvider } from '@/components/shared/terms';
 
 // 현재 부서 관리자 전용. requireAdmin이 관리자가 아니면 홈으로 돌려보낸다(메뉴에도 관리자에게만 보인다).
-// 교회 관리자에게는 부서 탭이 더해지고, 활성 부서가 하나도 없으면 부서 탭만 보인다.
+// 교회 관리자에게는 교회 관리 탭이 더해지고, 활성 부서가 하나도 없으면 교회 관리 탭만 보인다.
 export default async function SettingsPage() {
   const access = await getAccess();
   if (access.status === 'noDepartment') {

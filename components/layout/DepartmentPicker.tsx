@@ -32,13 +32,13 @@ export function DepartmentPicker({
   }
 
   return (
-    <span className="inline-flex flex-col">
+    <span className="flex min-w-0 flex-col">
       <select
         aria-label="현재 부서"
         value={currentId}
         disabled={saving}
         onChange={(e) => change(e.target.value)}
-        className="mt-0.5 rounded-md border border-zinc-300 bg-transparent px-1.5 py-0.5 text-xs dark:border-zinc-700"
+        className="min-h-11 min-w-0 max-w-full truncate rounded-[14px] bg-paper text-base font-semibold md:text-lg"
       >
         {departments.map((d) => (
           <option key={d.id} value={d.id}>
@@ -47,7 +47,7 @@ export function DepartmentPicker({
         ))}
       </select>
       {error && (
-        <span role="alert" className="text-xs text-red-600 dark:text-red-400">
+        <span role="alert" className="text-xs text-danger">
           {error}
         </span>
       )}

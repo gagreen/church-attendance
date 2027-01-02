@@ -18,14 +18,14 @@ export default async function ChangePasswordPage() {
 
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-12">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="w-full max-w-sm rounded-2xl border border-edge bg-paper p-6 shadow-sm sm:p-8">
         <h1 className="text-center text-xl font-semibold">비밀번호 변경</h1>
         {forced ? (
           <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
             관리자가 임시 비밀번호로 재설정했습니다. 계속하려면 새 비밀번호로 바꿔 주세요.
           </p>
         ) : (
-          <p className="mt-3 text-center text-sm text-zinc-500">
+          <p className="mt-3 text-center text-sm text-dim">
             새 비밀번호를 정하면 이 이메일과 비밀번호로도 로그인할 수 있습니다(Google 로그인은 그대로 됩니다).
           </p>
         )}
@@ -35,7 +35,7 @@ export default async function ChangePasswordPage() {
         </div>
         <div className="mt-4 flex items-center justify-center gap-3">
           {!forced && (
-            <Link href="/" className="text-sm text-zinc-600 underline dark:text-zinc-300">
+            <Link href="/" className="inline-flex min-h-11 items-center text-sm text-dim underline">
               돌아가기
             </Link>
           )}

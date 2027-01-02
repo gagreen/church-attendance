@@ -94,21 +94,21 @@ export function PushToggle({ myEndpoints }: { myEndpoints: string[] }) {
   return (
     <section className="mt-6">
       {status === 'iosInstall' ? (
-        <div className="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800">
+        <div className="rounded-xl border border-edge p-4 text-sm">
           <p className="font-medium">홈 화면에 추가하면 알림을 받을 수 있습니다.</p>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-zinc-600 dark:text-zinc-300">
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-dim">
             <li>Safari에서 이 앱을 열고 공유 버튼을 누릅니다.</li>
             <li>‘홈 화면에 추가’를 고릅니다.</li>
             <li>홈 화면의 ‘출석 관리’를 열어 로그인한 뒤 이 화면에서 알림을 켭니다.</li>
           </ol>
-          <p className="mt-2 text-xs text-zinc-500">iOS·iPadOS 16.4 이상이 필요합니다.</p>
+          <p className="mt-2 text-xs text-dim">iOS·iPadOS 16.4 이상이 필요합니다.</p>
         </div>
       ) : (
-        <div className="rounded-xl border border-zinc-200 py-1 pl-3 pr-1 dark:border-zinc-800">
+        <div className="rounded-xl border border-edge py-1 pl-3 pr-1">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-medium">이 기기에서 알림 받기</p>
-              <p className="text-xs text-zinc-500">기기마다 따로 켭니다. 로그아웃하면 꺼집니다.</p>
+              <p className="text-xs text-dim">기기마다 따로 켭니다. 로그아웃하면 꺼집니다.</p>
             </div>
             <Toggle
               label="이 기기에서 알림 받기"

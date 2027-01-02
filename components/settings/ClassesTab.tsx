@@ -55,22 +55,22 @@ export function ClassesTab({
         }
       />
       {classes.length === 0 ? (
-        <p className="py-6 text-center text-sm text-zinc-400">등록된 {terms.class}이 없습니다.</p>
+        <p className="py-6 text-center text-sm text-dim">등록된 {terms.class}이 없습니다.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {classes.map((c) => (
             <li
               key={c.id}
-              className={`rounded-xl border p-3 ${
+              className={`rounded-card border p-3 ${
                 c.isActive
-                  ? 'border-zinc-200 dark:border-zinc-800'
-                  : 'border-zinc-200 bg-zinc-50 opacity-70 dark:border-zinc-800 dark:bg-zinc-900/40'
+                  ? 'border-edge bg-paper'
+                  : 'border-edge bg-mint/50 opacity-70'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-sm font-semibold">
                   {c.name}
-                  <span className="ml-1.5 text-xs font-normal text-zinc-500">{terms.student} {c.studentCount}명</span>
+                  <span className="ml-1.5 text-xs font-normal text-dim">{terms.student} {c.studentCount}명</span>
                 </p>
                 {!c.isNewcomer && (
                   <Toggle
@@ -82,7 +82,7 @@ export function ClassesTab({
                 )}
               </div>
               <div className="mt-1 flex items-center justify-between gap-2">
-                <p className="min-w-0 truncate text-xs text-zinc-500">
+                <p className="min-w-0 truncate text-xs text-dim">
                   담당 {terms.teacher}: {c.teachers.length > 0 ? c.teachers.map((t) => t.name).join(', ') : '없음'}
                 </p>
                 <button type="button" onClick={() => setForm(c)} className={secondaryButtonClass}>
@@ -93,7 +93,7 @@ export function ClassesTab({
           ))}
         </ul>
       )}
-      <p className="mt-3 text-xs text-zinc-400">
+      <p className="mt-3 text-xs text-dim">
         비활성 {terms.class}은 {terms.class} 선택에서만 숨겨지고, 소속 {terms.student}과 출석 기록은 그대로 유지됩니다. 출석 입력 화면에서 추가한
         새가족이 들어가는 {terms.class}은 비활성화할 수 없습니다.
       </p>

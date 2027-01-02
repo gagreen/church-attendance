@@ -1,6 +1,12 @@
 import type { Department, Teacher, TeacherRole } from '@/lib/auth';
 import { listStudentsRecordedElsewhere } from '@/lib/db/attendance';
-import { getNewcomerClass, listAssignedClassIds, listClassDepartments } from '@/lib/db/classes';
+import {
+  getNewcomerClass,
+  listAccessibleClasses,
+  listAssignedClassIds,
+  listClassDepartments,
+  type ClassOption,
+} from '@/lib/db/classes';
 import { UserFacingError } from '@/lib/db/errors';
 import { listStudentDepartments } from '@/lib/db/students';
 import { listAttendanceTeachers } from '@/lib/db/teacherAttendance';
@@ -25,6 +31,20 @@ export async function resolveClassDepartment(teacher: Teacher, classId: string |
   const department = teacher.memberships.find((m) => m.department.id === departmentId)?.department;
   if (!department) throw new UserFacingError(FORBIDDEN_MESSAGE);
   return department;
+}
+
+// 현재 부서에서 기록을 볼 수 있는 활성 반. 반 이름은 RLS가 부서 소속 모두에게 열어 두므로, 전체보기가 꺼진 부서의
+// 교사에게는 RLS가 기록을 내려주는 담당 반과 새가족 반만 남긴다.
+export async function listViewableClasses(teacher: Teacher): Promise<ClassOption[]> {
+  const { department } = teacher;
+  const classes = await listAccessibleClasses(department.id);
+  if (roleInDepartment(teacher, department.id) !== 'teacher' || department.teachersCanViewAll) return classes;
+
+  const [assigned, newcomer] = await Promise.all([
+    listAssignedClassIds(teacher.id, department.id),
+    getNewcomerClass(department.id),
+  ]);
+  return classes.filter((c) => c.id === newcomer.id || assigned.includes(c.id));
 }
 
 // 학생 상세는 그 학생의 부서 기준(표시 설정·지각 버튼). 조회되지 않거나 이용할 수 없는 부서면 null.
@@ -68,7 +88,7 @@ export async function splitRecordedElsewhere<T extends { studentId: string }>(
 }
 
 // 교사 출석 대상은 이용 가능한 부서 중 한 곳의 출석 대상 명단에 있어야 한다. 현재 부서로 한정하지 않는 이유:
-// 부서를 바꾸며 새로고침하는 순간 이전 부서의 미저장 입력이 beacon으로 저장되기 때문.
+// 부서를 바꾸며 새로고침하는 순간 이전 부서의 미저장 입력이 이탈 전송으로 저장되기 때문.
 export async function assertTeacherAttendanceTargets(teacher: Teacher, memberIds: string[]): Promise<void> {
   if (memberIds.length === 0) return;
   const lists = await Promise.all(teacher.memberships.map((m) => listAttendanceTeachers(m.department.id)));

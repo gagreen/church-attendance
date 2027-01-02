@@ -9,10 +9,12 @@ export function ClassPicker({
   classOptions,
   classId,
   onChange,
+  includeAll = true,
 }: {
   classOptions: ClassOption[];
   classId: string;
   onChange: (classId: string) => void;
+  includeAll?: boolean; // false면 `전체` 없이 반만 고른다
 }) {
   const terms = useTerms();
   const [open, setOpen] = useState(false);
@@ -29,29 +31,31 @@ export function ClassPicker({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-base font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        className="flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-[14px] border border-line bg-paper px-3 font-semibold hover:bg-mint"
       >
-        {selectedLabel}
-        <span aria-hidden="true" className="text-xs text-zinc-400">
+        <span className="truncate">{selectedLabel}</span>
+        <span aria-hidden="true" className="text-xs text-dim">
           ▾
         </span>
       </button>
 
       <Sheet open={open} onClose={() => setOpen(false)} title={`${terms.class} 선택`}>
         <ul className="flex flex-col gap-1">
-          <li>
-            <button
-              type="button"
-              onClick={() => select('all')}
-              className={`w-full rounded-lg px-3 py-3 text-left text-sm ${
-                classId === 'all'
-                  ? 'bg-blue-50 font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
-                  : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-              }`}
-            >
-              전체
-            </button>
-          </li>
+          {includeAll && (
+            <li>
+              <button
+                type="button"
+                onClick={() => select('all')}
+                className={`w-full rounded-lg px-3 py-3 text-left text-sm ${
+                  classId === 'all'
+                    ? 'bg-mint font-semibold text-accent'
+                    : 'hover:bg-mint'
+                }`}
+              >
+                전체
+              </button>
+            </li>
+          )}
           {classOptions.map((c) => (
             <li key={c.id}>
               <button
@@ -59,11 +63,11 @@ export function ClassPicker({
                 onClick={() => select(c.id)}
                 className={`w-full rounded-lg px-3 py-3 text-left text-sm ${
                   classId === c.id
-                    ? 'bg-blue-50 font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
-                    : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                    ? 'bg-mint font-semibold text-accent'
+                    : 'hover:bg-mint'
                 }`}
               >
-                {c.name} <span className="text-zinc-400">({c.studentCount})</span>
+                {c.name} <span className="text-dim">({c.studentCount})</span>
               </button>
             </li>
           ))}

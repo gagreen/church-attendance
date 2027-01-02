@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import type { TablesInsert } from '@/lib/database.types';
+import { recordRowId, writeVersioned, type IdVersion, type VersionedEntry, type WriteMode, type WriteOutcome } from '@/lib/db/versionedWrite';
 
 export type AttendanceStatus = '출석' | '지각' | '결석' | '공예배';
 
@@ -7,6 +8,7 @@ export type AttendanceRecord = {
   studentId: string;
   status: AttendanceStatus;
   comment: string | null;
+  version: string;
 };
 
 // 특정 날짜에 이미 저장된 출석 기록만 조회한다(학생 목록과는 별개 — attendance.ts 호출부에서 병합).
@@ -21,7 +23,7 @@ export async function listAttendanceForDate(
 
   const { data, error } = await supabase
     .from('attendance')
-    .select('student_id, status, comment')
+    .select('student_id, status, comment, last_modified_at')
     .eq('date', date)
     .in('student_id', studentIds);
   if (error) throw new Error(`attendance 조회 실패: ${error.message}`);
@@ -30,6 +32,7 @@ export async function listAttendanceForDate(
     studentId: r.student_id,
     status: r.status as AttendanceStatus,
     comment: r.comment,
+    version: r.last_modified_at,
   }));
 }
 
@@ -94,57 +97,96 @@ export async function upsertAttendance(params: UpsertAttendanceParams): Promise<
   if (error) throw new Error(`attendance 저장 실패: ${error.message}`);
 }
 
-export type AttendanceBatchEntry = {
+export type AttendanceBatchEntry = VersionedEntry & {
   studentId: string;
   classId: string;
-  status: AttendanceStatus;
-  comment: string | null;
 };
 
-type UpsertAttendanceBatchParams = {
+type WriteAttendanceBatchParams = {
   date: string;
+  requestId: string;
   entries: AttendanceBatchEntry[];
   teacherId: string;
+  mode: WriteMode;
 };
 
 // API 호출 절약용 일괄 저장: 탭/코멘트 입력마다 즉시 저장하지 않고 화면(usePendingAttendance)이 쌓아둔
-// 변경분을 출석 종료·화면 이탈 시 한 번에 올린다. 각 엔트리가 그 학생의 "현재 전체 값"(status까지 포함)
+// 변경분을 출석 확정·화면 이탈 시 한 번에 올린다. 각 엔트리가 그 학생의 "현재 전체 값"(status까지 포함)
 // 이라 upsertAttendance처럼 기존 status를 따로 읽어올 필요가 없다 — 화면이 status가 정해진 행만 큐에
-// 넣는다고 보장하기 때문이다(코멘트는 status가 있어야만 입력 가능). 명시적 편집이므로 상대가 이미 쓴
-// 값이 있어도 그대로 덮어쓴다(insertMissingAttendance의 ignoreDuplicates와 다름 — "과거 기록 수정에
-// 잠금 없음, 마지막 저장이 이긴다" 원칙).
-export async function upsertAttendanceBatch(params: UpsertAttendanceBatchParams): Promise<void> {
-  if (params.entries.length === 0) return;
+// 넣는다고 보장하기 때문이다(코멘트는 status가 있어야만 입력 가능). 기존 행의 반은 DB 트리거가 지킨다.
+export async function writeAttendanceBatch({ date, requestId, entries, teacherId, mode }: WriteAttendanceBatchParams): Promise<WriteOutcome> {
   const supabase = await createClient();
 
-  const rows: TablesInsert<'attendance'>[] = params.entries.map((e) => ({
-    date: params.date,
-    class_id: e.classId,
-    student_id: e.studentId,
-    status: e.status,
-    comment: e.comment,
-    recorded_by: params.teacherId,
-    last_modified_by: params.teacherId,
-  }));
+  const toVersions = (rows: { student_id: string; last_modified_at: string }[]) =>
+    rows.map((r): IdVersion => [r.student_id, r.last_modified_at]);
+  const fail = (message: string) => new Error(`attendance 일괄 저장 실패: ${message}`);
 
-  const { error } = await supabase.from('attendance').upsert(rows, { onConflict: 'date,student_id' });
-  if (error) throw new Error(`attendance 일괄 저장 실패: ${error.message}`);
+  return writeVersioned<AttendanceBatchEntry>(
+    {
+      idColumn: 'student_id',
+      insert: async (batch) => {
+        const rows: TablesInsert<'attendance'>[] = batch.map((e) => ({
+          id: recordRowId(requestId, date, e.studentId),
+          date,
+          class_id: e.classId,
+          student_id: e.studentId,
+          status: e.status,
+          comment: e.comment,
+          recorded_by: teacherId,
+          last_modified_by: teacherId,
+        }));
+        const { data, error } = await supabase
+          .from('attendance')
+          .upsert(rows, { onConflict: 'date,student_id', ignoreDuplicates: true })
+          .select('student_id, last_modified_at');
+        if (error) throw fail(error.message);
+        return toVersions(data);
+      },
+      update: async (values, filter) => {
+        const { data, error } = await supabase
+          .from('attendance')
+          .update({ ...values, last_modified_by: teacherId })
+          .eq('date', date)
+          .or(filter)
+          .select('student_id, last_modified_at');
+        if (error) throw fail(error.message);
+        return toVersions(data);
+      },
+      current: async (ids) => {
+        const { data, error } = await supabase
+          .from('attendance')
+          .select('student_id, id, last_modified_at, recorded_at')
+          .eq('date', date)
+          .in('student_id', ids);
+        if (error) throw fail(error.message);
+        return data.map((r) => ({
+          id: r.student_id,
+          rowId: r.id,
+          version: r.last_modified_at,
+          recordedAt: r.recorded_at,
+        }));
+      },
+    },
+    { date, entries, idOf: (e) => e.studentId, mode, userId: teacherId }
+  );
 }
 
 type InsertMissingAttendanceParams = {
   date: string;
+  requestId: string;
   students: { studentId: string; classId: string }[];
   status: AttendanceStatus;
   teacherId: string;
 };
 
-// "출석 종료" 일괄 처리용: 해당 날짜에 아직 기록이 없는 학생만 status로 채운다. ON CONFLICT DO NOTHING
-// (ignoreDuplicates)이라 그 사이 다른 교사가 먼저 입력한 기록은 절대 덮어쓰지 않는다.
-export async function insertMissingAttendance(params: InsertMissingAttendanceParams): Promise<void> {
-  if (params.students.length === 0) return;
+// 출석 확정용: 해당 날짜에 아직 기록이 없는 학생만 status로 채운다. ON CONFLICT DO NOTHING
+// (ignoreDuplicates)이라 그 사이 다른 교사가 먼저 입력한 기록은 절대 덮어쓰지 않는다. 실제로 채운 학생을 돌려준다.
+export async function insertMissingAttendance(params: InsertMissingAttendanceParams): Promise<IdVersion[]> {
+  if (params.students.length === 0) return [];
   const supabase = await createClient();
 
   const rows: TablesInsert<'attendance'>[] = params.students.map((s) => ({
+    id: recordRowId(params.requestId, params.date, s.studentId),
     date: params.date,
     class_id: s.classId,
     student_id: s.studentId,
@@ -153,10 +195,12 @@ export async function insertMissingAttendance(params: InsertMissingAttendancePar
     last_modified_by: params.teacherId,
   }));
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('attendance')
-    .upsert(rows, { onConflict: 'date,student_id', ignoreDuplicates: true });
+    .upsert(rows, { onConflict: 'date,student_id', ignoreDuplicates: true })
+    .select('student_id, last_modified_at');
   if (error) throw new Error(`attendance 일괄 저장 실패: ${error.message}`);
+  return data.map((r) => [r.student_id, r.last_modified_at]);
 }
 
 // 이 학생의 기록이 존재하는 연도 목록(내림차순) — 학생 상세 화면의 연도 드롭다운/기본값 계산용.

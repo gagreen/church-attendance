@@ -84,7 +84,7 @@ create policy teacher_attendance_write on teacher_attendance for all
 - **탭 전환**: 날짜는 두 탭이 공유한다(탭을 바꿔도 같은 주일). 탭 선택은 `localStorage`에 기억(기본 `학생`).
 - **반 드롭다운**: 교사 탭에서는 숨긴다. 교사가 6~8명이라 필터가 불필요하다. 학생 탭으로 돌아가면 기존 반 선택이 그대로 복원된다.
 - **정렬**: 이름 가나다순 단일 리스트(학년 개념 없음). 각 행에 담당 반 이름을 작은 태그로 병기하고, 담당 반이 없으면 `담당 반 없음`.
-- **행 구성·상태 버튼·💬 코멘트·요약 바·미체크 틴트·지각 버튼 숨김 설정(`show_late_button`)·저장 방식(탭마다 즉시 저장하지 않고 일괄 저장, [attendance-input.md#저장](attendance-input.md#저장-탭마다-즉시-저장하지-않고-일괄-저장한다api-호출-절약))·`출석 종료` 버튼**: 학생 탭과 동일. 이름은 탭해도 이동하지 않는다(이력 화면은 통계의 `교사` 탭에서 들어간다).
+- **행 구성·상태 버튼·💬 코멘트·요약 바·미체크 틴트·지각 버튼 숨김 설정(`show_late_button`)·저장 방식(탭마다 즉시 저장하지 않고 일괄 저장, [attendance-input.md#저장](attendance-input.md#저장-탭마다-즉시-저장하지-않고-일괄-저장한다api-호출-절약))·저장 버튼(`출석 확정` 등)**: 학생 탭과 동일([attendance-input.md#저장-버튼](attendance-input.md#저장-버튼)). 이름은 탭해도 이동하지 않는다(이력 화면은 통계의 `교사` 탭에서 들어간다).
 - **요약 바**: 현재 탭 기준 집계. 교사 탭에서는 교사 명단 기준이다.
 - **읽기 전용 아님**: 목사님도 버튼이 활성화된다(위 권한 모델). 그 외 사용자도 본인 행과 타인 행을 구분해 표시하지 않는다.
 
@@ -98,22 +98,24 @@ type TeacherAttendanceRow = {
   isPending: boolean;                                   // 로그인 전(사전 등록)
   status: '출석' | '지각' | '결석' | '공예배' | null;     // null = 미체크
   comment: string | null;
+  version: string | null;                               // 저장할 때 비교하는 기록의 버전
 };
 
 type TeacherAttendanceBatchEntry = {
   memberId: string;
   status: '출석' | '지각' | '결석' | '공예배';
   comment: string | null;
+  version: string | null;
 };
 
 getTeacherAttendanceView({ date }): TeacherAttendanceRow[]            // 현재 부서 활성 role='teacher' 소속(사전 등록 포함), 이름순
 saveTeacherAttendanceBatch({ date, entries: TeacherAttendanceBatchEntry[] })       // 일반 플러시
-closeTeacherAttendanceAsAbsent({ date, memberIds, entries: TeacherAttendanceBatchEntry[] })  // 출석 종료
+confirmTeacherAttendance({ departmentId, date, targetIds, missingIds, entries: TeacherAttendanceBatchEntry[] })  // 출석 확정
 ```
 
-- 탭/코멘트는 즉시 저장하지 않고 로컬 버퍼에 쌓았다가 일괄 저장한다 — 트리거·`sendBeacon` 엔드포인트(`app/api/attendance/flush`, `kind: 'teacher'`)·실패 시 처리 방식은 전부 학생 탭과 동일하다([attendance-input.md#저장](attendance-input.md#저장-탭마다-즉시-저장하지-않고-일괄-저장한다api-호출-절약) 참고).
-- DB I/O는 `lib/db/teacherAttendance.ts` 헬퍼로만 한다. upsert는 `onConflict: 'date,member_id'`, 감사 필드 보존 규칙은 학생 출석과 동일.
-- 감사 필드는 화면에 내려주지 않는다.
+- 탭/코멘트는 즉시 저장하지 않고 로컬 버퍼에 쌓았다가 일괄 저장한다 — 트리거·이탈 전송 엔드포인트(`app/api/attendance/flush`, `kind: 'teacher'`)·실패 시 처리 방식은 전부 학생 탭과 동일하다([attendance-input.md#저장](attendance-input.md#저장-탭마다-즉시-저장하지-않고-일괄-저장한다api-호출-절약) 참고).
+- DB I/O는 `lib/db/teacherAttendance.ts` 헬퍼로만 한다. 저장 조건(버전 비교)과 감사 필드 보존 규칙은 학생 출석과 동일.
+- 감사 필드는 화면에 내려주지 않는다(저장 비교용 `version`만 예외).
 
 ## 엣지 케이스
 
@@ -121,7 +123,7 @@ closeTeacherAttendanceAsAbsent({ date, memberIds, entries: TeacherAttendanceBatc
 - **역할이 admin/pastor로 바뀐 사람의 기존 행**: 보존하되, 새 입력은 RLS가 막는다.
 - **로그인 전(사전 등록) 교사**: 명단에 같은 목록으로 나오고 이름 옆에 `로그인 전` 칩이 붙는다. 출석은 그 소속 id(`member_id`)로 저장되고, 첫 로그인(이메일 자동 연결) 또는 관리자의 수동 연결로 계정이 붙어도 같은 소속 id라 기록이 그대로 이어진다(옮기는 작업 없음).
 - **기록이 있는 사전 등록 삭제 불가**: `member_id` FK가 `on delete restrict`라 출석 기록이 있는 소속은 지울 수 없다 — 비활성화한다(마스터 관리 교사 탭).
-- **동시 입력**: `(date, member_id)` unique + upsert로 마지막 저장이 이긴다. 학생과 동일.
+- **동시 입력**: `(date, member_id)` unique이고 마지막 저장이 이긴다. 학생과 동일.
 - **본인 미기록이 곧 결석은 아님**: 통계로 확장할 때도 학생과 같이 미체크는 분자·분모에서 제외하는 원칙([statistics.md](statistics.md#출석률-정의-중요--반드시-이-정의를-그대로-구현할-것))을 따른다.
 
 ## 통계·엑셀·이력 — `0015_teacher_statistics.sql`

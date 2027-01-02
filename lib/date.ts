@@ -61,6 +61,11 @@ export function formatDateLabel(dateStr: string): string {
   return `${y}.${m}.${d}(${WEEKDAY_LABELS_KO[toUtcDate(dateStr).getUTCDay()]})`;
 }
 
+export function formatMonthDay(dateStr: string): string {
+  const [, m, d] = dateStr.split('-');
+  return `${Number(m)}월 ${Number(d)}일`;
+}
+
 // 'YYYY-MM-DD' 또는 timestamptz ISO 문자열('YYYY-MM-DDTHH:mm:ss...') 앞부분만 'YYYY.MM.DD'로 표기한다.
 // student_notes.created_at처럼 요일 표기가 필요 없는 날짜 표시용.
 export function formatDateDotted(dateStr: string): string {

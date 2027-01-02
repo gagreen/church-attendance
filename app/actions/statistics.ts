@@ -2,9 +2,9 @@
 
 import { requireTeacher } from '@/lib/auth';
 import { currentMonthInKST } from '@/lib/date';
-import { listAccessibleClasses, type ClassOption } from '@/lib/db/classes';
+import type { ClassOption } from '@/lib/db/classes';
 import { getClassStatisticsResult, type ClassStatisticsResult } from '@/lib/db/statistics';
-import { resolveClassDepartment } from '@/lib/auth/permissions';
+import { listViewableClasses, resolveClassDepartment } from '@/lib/auth/permissions';
 import { parseStatisticsParams } from '@/lib/statistics/statisticsParams';
 
 export type {
@@ -21,7 +21,7 @@ export type StatisticsInitialContext = {
 
 export async function getStatisticsInitialContext(): Promise<StatisticsInitialContext> {
   const teacher = await requireTeacher();
-  return { classOptions: await listAccessibleClasses(teacher.department.id), defaultMonth: currentMonthInKST() };
+  return { classOptions: await listViewableClasses(teacher), defaultMonth: currentMonthInKST() };
 }
 
 export type GetClassStatisticsParams = { classId: string | 'all'; month: string }; // month: YYYY-MM

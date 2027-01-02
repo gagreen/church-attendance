@@ -1,7 +1,7 @@
+import { redirect } from 'next/navigation';
 import { requireTeacher } from '@/lib/auth';
 import { getClassStatistics, getStatisticsInitialContext } from '@/app/actions/statistics';
 import { getTeacherStatistics } from '@/app/actions/teacherStatistics';
-import { getWeeklyOverview, getWeeklyOverviewInitialContext } from '@/app/actions/weeklyReview';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { TermsProvider } from '@/components/shared/terms';
 import { StatisticsScreen, type StatisticsView } from '@/components/statistics/StatisticsScreen';
@@ -14,33 +14,29 @@ export default async function StatisticsPage({
 }) {
   const teacher = await requireTeacher();
   const { view } = await searchParams;
+  if (view === 'week') redirect('/weekly-report'); // 주간보고가 통계 탭이던 때의 주소
+
   const { showTeacherAttendance, termPreset } = teacher.department;
   const initialView: StatisticsView =
-    view === 'month' || view === 'week' || (view === 'teacher' && showTeacherAttendance) ? view : 'dashboard';
+    view === 'month' || (view === 'teacher' && showTeacherAttendance) ? view : 'dashboard';
 
-  const [monthlyInitialContext, weeklyInitialContext] = await Promise.all([
-    getStatisticsInitialContext(),
-    getWeeklyOverviewInitialContext(),
-  ]);
-  const [monthlyInitialResult, weeklyInitialResult, teacherInitialResult, dashboardData] = await Promise.all([
+  const monthlyInitialContext = await getStatisticsInitialContext();
+  const [monthlyInitialResult, teacherInitialResult, dashboardData] = await Promise.all([
     getClassStatistics({ classId: 'all', month: monthlyInitialContext.defaultMonth }),
-    getWeeklyOverview({ classId: 'all', weekStart: weeklyInitialContext.defaultWeekStart }),
     showTeacherAttendance ? getTeacherStatistics({ month: monthlyInitialContext.defaultMonth }) : null,
     getDashboardData(),
   ]);
 
   return (
     <main className="flex flex-1 flex-col">
-      <AppHeader teacher={teacher} current="statistics" wide />
+      <AppHeader teacher={teacher} current="statistics" />
       <TermsProvider preset={termPreset}>
         <StatisticsScreen
           initialView={initialView}
+          departmentName={teacher.department.name}
           monthlyInitialContext={monthlyInitialContext}
           monthlyInitialResult={monthlyInitialResult}
-          weeklyInitialContext={weeklyInitialContext}
-          weeklyInitialResult={weeklyInitialResult}
           teacherInitialResult={teacherInitialResult}
-          isPastor={teacher.role === 'pastor'}
           dashboardData={dashboardData}
         />
       </TermsProvider>

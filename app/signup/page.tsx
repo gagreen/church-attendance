@@ -20,16 +20,16 @@ export default async function SignUpPage() {
 
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-12">
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="w-full max-w-sm rounded-2xl border border-edge bg-paper p-6 shadow-sm sm:p-8">
         <h1 className="text-center text-2xl font-semibold">이메일로 가입</h1>
-        <p className="mt-2 text-center text-sm text-zinc-500">
+        <p className="mt-2 text-center text-sm text-dim">
           가입 후 확인 메일의 링크를 누르면 로그인됩니다. 부서 관리자가 미리 등록한 이메일이면 바로 쓸 수 있습니다.
         </p>
         <div className="mt-6">
           <SignUpForm />
         </div>
         <p className="mt-4 text-center text-sm">
-          <Link href="/login" className="text-zinc-600 underline dark:text-zinc-300">
+          <Link href="/login" className="inline-flex min-h-11 items-center text-dim underline">
             이미 계정이 있으면 로그인
           </Link>
         </p>

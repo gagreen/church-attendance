@@ -64,12 +64,12 @@ export function PasswordResetButton({
           <div className="flex flex-col gap-3">
             <p className="text-sm">
               <span className="font-semibold">{name}</span>
-              {email && <span className="text-zinc-500"> ({email})</span>}의 임시 비밀번호입니다.
+              {email && <span className="text-dim"> ({email})</span>}의 임시 비밀번호입니다.
             </p>
-            <p className="select-all rounded-lg bg-zinc-100 px-3 py-3 text-center font-mono text-xl tracking-widest dark:bg-zinc-900">
+            <p className="select-all rounded-lg bg-mint px-3 py-3 text-center font-mono text-xl tracking-widest">
               {password}
             </p>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-dim">
               이 창을 닫으면 다시 볼 수 없습니다. 본인에게 직접 전달해 주세요. 이 비밀번호로 로그인하면 새 비밀번호로 바꾸는 화면이
               나옵니다.
             </p>

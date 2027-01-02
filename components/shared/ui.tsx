@@ -7,11 +7,12 @@ import { useTerms } from './terms';
 export const ROLE_LABELS = { admin: '관리자', teacher: '교사', pastor: '목사님' } as const;
 
 export const inputClass =
-  'w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900';
+  // 모바일은 16px: iOS Safari가 작은 입력란에 포커스할 때 화면을 확대하지 않게 한다.
+  'min-h-11 w-full rounded-[14px] border border-line bg-paper px-3 py-2 text-base disabled:opacity-60 md:text-sm';
 export const primaryButtonClass =
-  'rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300';
+  'min-h-11 rounded-[14px] bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-40';
 export const secondaryButtonClass =
-  'rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800';
+  'min-h-11 min-w-11 rounded-[14px] border border-line bg-paper px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-mint disabled:cursor-not-allowed disabled:opacity-40';
 
 // 이 화면이 렌더한 부서. 쓰기 액션은 쿠키의 현재 부서 대신 이 값을 보낸다(다른 탭에서 부서를 바꿔도 이 화면의 부서에 반영).
 export const DepartmentIdContext = createContext('');
@@ -38,10 +39,10 @@ export function useToast() {
   }, []);
 
   const node = message ? (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex justify-center px-4">
       <div
         role="status"
-        className="pointer-events-auto rounded-lg bg-zinc-900 px-4 py-2 text-sm text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900"
+        className="pointer-events-auto rounded-[18px] bg-accent px-4 py-3 text-sm text-on-accent shadow-lg"
       >
         {message}
       </div>
@@ -105,12 +106,12 @@ export function Toggle({
     >
       <span
         className={`flex h-6 w-11 items-center rounded-full p-0.5 transition ${
-          checked ? 'bg-emerald-600' : 'bg-zinc-300 dark:bg-zinc-700'
+          checked ? 'bg-accent' : 'bg-line'
         }`}
       >
         <span
-          className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${
-            checked ? 'translate-x-5' : 'translate-x-0'
+          className={`h-5 w-5 rounded-full shadow transition-transform ${
+            checked ? 'translate-x-5 bg-on-accent' : 'translate-x-0 bg-white'
           }`}
         />
       </span>
@@ -121,7 +122,7 @@ export function Toggle({
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-zinc-500">{label}</span>
+      <span className="text-xs font-medium text-dim">{label}</span>
       {children}
     </label>
   );
@@ -142,7 +143,7 @@ export function ClassCheckboxes({
 }) {
   const terms = useTerms();
   const visible = classes.filter((c) => c.isActive || selected.includes(c.id));
-  if (visible.length === 0) return <p className="text-xs text-zinc-400">등록된 {terms.class}이 없습니다.</p>;
+  if (visible.length === 0) return <p className="text-xs text-dim">등록된 {terms.class}이 없습니다.</p>;
 
   return (
     <ul className="grid grid-cols-2 gap-1.5">
@@ -153,8 +154,8 @@ export function ClassCheckboxes({
             <label
               className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${
                 checked
-                  ? 'border-blue-300 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/40'
-                  : 'border-zinc-200 dark:border-zinc-800'
+                  ? 'border-accent bg-mint'
+                  : 'border-edge'
               }`}
             >
               <input
@@ -165,7 +166,7 @@ export function ClassCheckboxes({
               />
               <span className="truncate">
                 {c.name}
-                {!c.isActive && <span className="text-zinc-400"> (비활성)</span>}
+                {!c.isActive && <span className="text-dim"> (비활성)</span>}
               </span>
             </label>
           </li>
@@ -178,7 +179,7 @@ export function ClassCheckboxes({
 export function SectionHeader({ title, action }: { title: string; action?: React.ReactNode }) {
   return (
     <div className="mb-2 flex items-center justify-between gap-2">
-      <h2 className="text-sm font-semibold text-zinc-500">{title}</h2>
+      <h2 className="text-base font-semibold pc:text-lg">{title}</h2>
       {action}
     </div>
   );

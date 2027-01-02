@@ -19,4 +19,4 @@
 - **서비스 키 사용처는 둘뿐이다**: 관리자 비밀번호 재설정(호출자 세션의 `can_reset_password` 확인 뒤)과 리마인드 발송(`/api/cron/attendance-reminder`, 로그인 사용자가 없으므로 `CRON_SECRET` 확인 뒤). `proxy.ts`는 `/api/cron/`을 로그인 없이 통과시키므로 그 아래 Route Handler는 반드시 `CRON_SECRET`을 먼저 확인한다.
 - 권한은 애플리케이션 코드뿐 아니라 **Supabase RLS(Row Level Security) 정책으로 DB 레벨에서도 이중으로 강제**한다 — Server Action에서의 권한 체크가 누락되더라도 DB가 잘못된 접근을 막아주는 것이 Postgres 전환의 핵심 이점이다.
 - **과거 기록 수정에 잠금이 없다** — 모든 교사가 지난 날짜 기록을 자유롭게 수정할 수 있는 것이 확정된 설계다. 이를 막는 잠금/승인 로직을 임의로 추가하지 않는다. 대신 감사 추적을 위해 `attendance`에 `last_modified_by`/`last_modified_at` 컬럼을 둔다 — 최초 입력 시 `recorded_*`와 동일값, 이후 수정 시에만 갱신.
-- 동시 편집(두 교사가 같은 날짜·같은 반을 동시에 저장) 경합은 Postgres의 트랜잭션과 `(date, student_id)` unique 제약조건 + `upsert(on conflict)`로 처리한다. 별도의 수동 락은 두지 않는다 — DB가 원자성을 보장해준다.
+- 동시 편집(두 교사가 같은 날짜·같은 반을 동시에 저장) 경합은 Postgres의 트랜잭션과 `(date, student_id)` unique 제약조건, `on conflict`와 버전 조건 update로 처리한다([screens/attendance-input.md](screens/attendance-input.md#저장-탭마다-즉시-저장하지-않고-일괄-저장한다api-호출-절약)). 별도의 수동 락은 두지 않는다 — DB가 원자성을 보장해준다.

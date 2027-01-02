@@ -38,7 +38,7 @@ export type Access =
   | { status: 'mustChangePassword'; email: string | undefined }
   // 로그인은 됐지만 활성 부서 소속이 없음(배정 대기)
   | { status: 'pending'; email: string | undefined }
-  // 교회 관리자인데 활성 부서가 하나도 없음. 부서를 만들거나 다시 켤 수 있도록 설정의 부서 탭만 연다.
+  // 교회 관리자인데 활성 부서가 하나도 없음. 부서를 만들거나 다시 켤 수 있도록 관리의 교회 관리 탭만 연다.
   | { status: 'noDepartment'; account: Account }
   | { status: 'ok'; teacher: Teacher };
 

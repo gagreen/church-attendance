@@ -3,7 +3,7 @@
 import { requireTeacher } from '@/lib/auth';
 import { sundayOfWeek, thisWeekSundayInKST } from '@/lib/date';
 import { toFailure, type SaveResult } from '@/lib/actionResult';
-import { listAccessibleClasses, type ClassOption } from '@/lib/db/classes';
+import type { ClassOption } from '@/lib/db/classes';
 import {
   addReviewReply as dbAddReviewReply,
   countActiveStudentsByClass,
@@ -15,7 +15,7 @@ import {
 } from '@/lib/db/weeklyReview';
 import { buildWeeklyOverview, type ClassReview, type WeeklyOverview } from '@/lib/statistics/weeklyOverview';
 import { parseClassReviewParams, parseWeeklyOverviewParams } from '@/lib/statistics/weeklyReviewParams';
-import { assertCanDeleteReply, assertCanReply, assertCanWriteReview } from '@/lib/auth/permissions';
+import { assertCanDeleteReply, assertCanReply, assertCanWriteReview, listViewableClasses } from '@/lib/auth/permissions';
 
 export type { ClassReview, ReviewReply, WeeklyClassCard, WeeklyOverview } from '@/lib/statistics/weeklyOverview';
 export type { ClassOption } from '@/lib/db/classes';
@@ -58,16 +58,16 @@ export type WeeklyOverviewInitialContext = { classOptions: ClassOption[]; defaul
 
 export async function getWeeklyOverviewInitialContext(): Promise<WeeklyOverviewInitialContext> {
   const teacher = await requireTeacher();
-  return { classOptions: await listAccessibleClasses(teacher.department.id), defaultWeekStart: thisWeekSundayInKST() };
+  return { classOptions: await listViewableClasses(teacher), defaultWeekStart: thisWeekSundayInKST() };
 }
 
-// 통계 > 주별 모아보기. classId가 'all'이면 현재 부서의 접근 가능한 전체 반, 아니면 그 반 하나만 카드로 내려준다.
+// 주간보고. classId가 'all'이면 현재 부서의 접근 가능한 전체 반, 아니면 그 반 하나만 카드로 내려준다.
 export async function getWeeklyOverview(params: { weekStart: string; classId: string }): Promise<WeeklyOverview> {
   const teacher = await requireTeacher();
   const parsed = parseWeeklyOverviewParams(params.classId, params.weekStart);
   if (!parsed) throw new Error('잘못된 주별 모아보기 조회 조건입니다.');
 
-  const allClasses = await listAccessibleClasses(teacher.department.id);
+  const allClasses = await listViewableClasses(teacher);
   const classes = parsed.classId === 'all' ? allClasses : allClasses.filter((c) => c.id === parsed.classId);
   if (classes.length === 0) return { weekStart: parsed.weekStart, cards: [] };
 

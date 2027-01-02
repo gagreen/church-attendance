@@ -74,9 +74,9 @@ export function NewcomerSheet({
             className={inputClass}
           />
         </Field>
-        <p className="text-xs text-zinc-500">{formatDateLabel(date)} 출석으로 함께 기록됩니다.</p>
+        <p className="text-xs text-dim">{formatDateLabel(date)} 출석으로 함께 기록됩니다.</p>
         {error && (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         )}

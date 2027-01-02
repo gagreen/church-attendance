@@ -58,7 +58,7 @@ export function StudentsTab({
         title={`${terms.student} (${students.filter((s) => s.isActive).length}명 활성)`}
         action={
           <div className="flex flex-wrap justify-end gap-2">
-            <a href="/settings/student-import-template" className={secondaryButtonClass}>
+            <a href="/settings/student-import-template" className={`${secondaryButtonClass} inline-flex items-center justify-center`}>
               양식 내려받기
             </a>
             <button type="button" onClick={() => setImporting(true)} className={secondaryButtonClass}>
@@ -80,22 +80,22 @@ export function StudentsTab({
         </p>
       )}
       {students.length === 0 ? (
-        <p className="py-6 text-center text-sm text-zinc-400">등록된 {terms.student}이 없습니다.</p>
+        <p className="py-6 text-center text-sm text-dim">등록된 {terms.student}이 없습니다.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {students.map((s) => (
             <li
               key={s.id}
-              className={`rounded-xl border p-3 ${
+              className={`rounded-card border p-3 ${
                 s.isActive
-                  ? 'border-zinc-200 dark:border-zinc-800'
-                  : 'border-zinc-200 bg-zinc-50 opacity-70 dark:border-zinc-800 dark:bg-zinc-900/40'
+                  ? 'border-edge bg-paper'
+                  : 'border-edge bg-mint/50 opacity-70'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">{s.name}</p>
-                  <p className="truncate text-xs text-zinc-500">
+                  <p className="truncate text-xs text-dim">
                     {s.className} · {s.gradeLabel ?? `${AGE_DISPLAY_LABELS[ageDisplay]} 미지정`} · 등록 {s.enrolledDate}
                   </p>
                   {!s.birthDate && <p className="text-xs text-amber-600 dark:text-amber-400">생년월일 미입력</p>}
@@ -237,7 +237,7 @@ function StudentFormSheet({
           </select>
         </Field>
         {target && classId !== target.classId && (
-          <p className="-mt-1 text-xs text-zinc-500">
+          <p className="-mt-1 text-xs text-dim">
             {terms.class}을 옮겨도 과거 출석 기록은 그 당시 {terms.class} 기준으로 그대로 남습니다.
             {movingDepartment &&
               ` 다른 부서(${movingDepartment.departmentName})로 옮기면 이 부서 목록에서 빠지고, ${terms.student} 메모는 ${terms.student}과 함께 옮겨집니다.`}
@@ -261,7 +261,7 @@ function StudentFormSheet({
             ))}
           </select>
         </Field>
-        <p className="-mt-1 text-xs text-zinc-500">
+        <p className="-mt-1 text-xs text-dim">
           {birthDate
             ? ageDisplay === 'cohort'
               ? `${cohortOf(birthDate, gradeOffset)}기 (출생연도와 학년 보정으로 계산)`

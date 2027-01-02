@@ -12,7 +12,13 @@ export default async function Home() {
     <main className="flex flex-1 flex-col">
       <AppHeader teacher={teacher} current="attendance" />
       <TermsProvider preset={teacher.department.termPreset}>
-        <AttendanceScreen initialContext={initialContext} reviewReadOnly={teacher.role === 'pastor'} />
+        {/* 부서가 바뀌면(다른 탭의 부서 전환 뒤 재렌더) 새 부서의 화면 상태로 다시 시작한다 */}
+        <AttendanceScreen
+          key={initialContext.departmentId}
+          initialContext={initialContext}
+          userId={teacher.id}
+          reviewReadOnly={teacher.role === 'pastor'}
+        />
       </TermsProvider>
     </main>
   );

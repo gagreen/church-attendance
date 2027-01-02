@@ -21,7 +21,7 @@ const submitClass = `${primaryButtonClass} h-11 w-full text-base`;
 function ErrorText({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+    <p role="alert" className="text-sm text-danger">
       {message}
     </p>
   );
@@ -55,7 +55,7 @@ export function ResendConfirmationForm({ email }: { email?: string }) {
   const [state, formAction, pending] = useActionState<ResendState, FormData>(resendConfirmation, {});
 
   return (
-    <form action={formAction} className="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+    <form action={formAction} className="flex flex-col gap-2 rounded-lg bg-mint/50 p-3">
       {email ? (
         <input type="hidden" name="email" value={email} />
       ) : (
@@ -67,7 +67,7 @@ export function ResendConfirmationForm({ email }: { email?: string }) {
         {pending ? '보내는 중…' : '확인 메일 다시 보내기'}
       </button>
       {state.sent && (
-        <p role="status" className="text-xs text-zinc-600 dark:text-zinc-300">
+        <p role="status" className="text-xs text-dim">
           가입된 이메일이면 확인 메일을 다시 보냈습니다. 받은편지함과 스팸함을 확인해 주세요.
         </p>
       )}
@@ -82,16 +82,16 @@ export function SignUpForm() {
   if (state.sentTo) {
     return (
       <div className="flex flex-col gap-3 text-sm">
-        <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+        <p role="status" className="rounded-lg bg-mint px-4 py-3 text-accent">
           <span className="font-medium break-all">{state.sentTo}</span>(으)로 확인 메일을 보냈습니다. 메일의 링크를 눌러야 로그인할 수
           있습니다.
         </p>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-dim">
           메일이 안 보이면 스팸함을 확인해 주세요. 이미 가입한 이메일이면 새 메일이 오지 않을 수 있습니다 — 로그인 화면에서 바로
           로그인해 보세요.
         </p>
         <ResendConfirmationForm email={state.sentTo} />
-        <Link href="/login" className="text-center text-sm text-zinc-600 underline dark:text-zinc-300">
+        <Link href="/login" className="inline-flex min-h-11 items-center justify-center text-sm text-dim underline">
           로그인 화면으로
         </Link>
       </div>

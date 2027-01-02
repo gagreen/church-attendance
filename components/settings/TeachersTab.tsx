@@ -30,7 +30,7 @@ import { PasswordResetButton } from './PasswordResetButton';
 const ROLES: TeacherRole[] = ['teacher', 'admin', 'pastor'];
 
 const badgeClass =
-  'ml-1.5 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300';
+  'ml-1.5 rounded-full bg-mint px-2 py-0.5 text-[11px] font-medium text-dim';
 
 function classNames(classIds: string[], classes: ClassAdminRow[]): string {
   const names = classIds.map((id) => classes.find((c) => c.id === id)?.name).filter(Boolean);
@@ -87,16 +87,16 @@ export function TeachersTab({
           }
         />
         {members.length === 0 ? (
-          <p className="py-6 text-center text-sm text-zinc-400">등록된 {terms.teacher}가 없습니다.</p>
+          <p className="py-6 text-center text-sm text-dim">등록된 {terms.teacher}가 없습니다.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {members.map((m) => (
               <li
                 key={m.memberId}
-                className={`rounded-xl border p-3 ${m.teacherId === null ? 'border-dashed' : ''} ${
+                className={`rounded-card border p-3 ${m.teacherId === null ? 'border-dashed' : ''} ${
                   m.isActive
-                    ? 'border-zinc-200 dark:border-zinc-800'
-                    : 'border-zinc-200 bg-zinc-50 opacity-70 dark:border-zinc-800 dark:bg-zinc-900/40'
+                    ? 'border-edge bg-paper'
+                    : 'border-edge bg-mint/50 opacity-70'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -105,9 +105,9 @@ export function TeachersTab({
                       {m.name}
                       <span className={badgeClass}>{m.role === 'teacher' ? terms.teacher : ROLE_LABELS[m.role]}</span>
                       {m.teacherId === null && <span className={badgeClass}>로그인 전</span>}
-                      {m.teacherId === currentTeacherId && <span className="ml-1.5 text-[11px] text-zinc-400">(나)</span>}
+                      {m.teacherId === currentTeacherId && <span className="ml-1.5 text-[11px] text-dim">(나)</span>}
                     </p>
-                    <p className="truncate text-xs text-zinc-500">{m.email ?? '이메일 없음'}</p>
+                    <p className="truncate text-xs text-dim">{m.email ?? '이메일 없음'}</p>
                   </div>
                   <Toggle
                     label={`${m.name} 활성`}
@@ -117,7 +117,7 @@ export function TeachersTab({
                   />
                 </div>
                 <div className="mt-1 flex items-center justify-between gap-2">
-                  <p className="min-w-0 truncate text-xs text-zinc-500">
+                  <p className="min-w-0 truncate text-xs text-dim">
                     {m.teacherId === null
                       ? '첫 로그인 때 이 이메일로 자동 연결됩니다'
                       : m.role === 'teacher'
@@ -148,12 +148,12 @@ export function TeachersTab({
       {unassigned.length > 0 && (
         <section className="mt-6">
           <SectionHeader title={`배정 대기 (${unassigned.length})`} />
-          <p className="mb-2 text-xs text-zinc-500">로그인했지만 아직 어느 부서에도 배정되지 않은 사람입니다.</p>
+          <p className="mb-2 text-xs text-dim">로그인했지만 아직 어느 부서에도 배정되지 않은 사람입니다.</p>
           <ul className="flex flex-col gap-2">
             {unassigned.map((u) => (
-              <li key={u.id} className="rounded-xl border border-dashed border-zinc-300 p-3 dark:border-zinc-700">
+              <li key={u.id} className="rounded-card border border-dashed border-line p-3">
                 <p className="truncate text-sm font-medium">{u.name}</p>
-                <p className="truncate text-xs text-zinc-500">
+                <p className="truncate text-xs text-dim">
                   {u.email} · 로그인 {formatDate(u.createdAt)}
                 </p>
                 <div className="mt-2 flex flex-wrap justify-end gap-2">
@@ -279,7 +279,7 @@ function RegisterSheet({ onClose, showToast }: { onClose: () => void; showToast:
         <Field label="역할">
           <RoleSelect value={role} onChange={setRole} />
         </Field>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-dim">
           이미 로그인한 적 있는 이메일이면 바로 이 부서에 소속됩니다(다른 부서 교사의 겸임 추가도 이 방법으로 합니다). 아니면 &lsquo;로그인 전&rsquo; {terms.teacher}로 등록되어 바로 {terms.teacher}{' '}
           출석 대상이 되고, 그 이메일로 처음 로그인할 때 자동으로 연결됩니다. 로그인 전 {terms.teacher}는 {terms.teacher} 역할만 가능합니다.
         </p>
@@ -348,7 +348,7 @@ function EditMemberSheet({
       <form onSubmit={submit} className="flex flex-col gap-3">
         <div>
           <p className="text-sm font-semibold">{member.name}</p>
-          <p className="text-xs text-zinc-500">{member.email}</p>
+          <p className="text-xs text-dim">{member.email}</p>
         </div>
         <Field label="역할">
           <RoleSelect value={role} onChange={setRole} />
@@ -370,14 +370,14 @@ function EditMemberSheet({
           </Field>
         )}
         {role === 'teacher' && linkedStudent && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-dim">
             담당 {terms.class}: {linkedStudent.className} — {member.isActive ? '' : '활성화하면 '}연결한 {terms.student}의{' '}
             {terms.class}을 담당합니다. 재편성하면 함께 바뀝니다.
           </p>
         )}
         {role === 'teacher' && !linkedStudent && (
           <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-zinc-500">담당 {terms.class}</span>
+            <span className="text-xs font-medium text-dim">담당 {terms.class}</span>
             <ClassCheckboxes classes={classes} selected={classIds} onChange={setClassIds} />
           </div>
         )}
@@ -440,12 +440,12 @@ function EditPendingSheet({
             className={inputClass}
           />
         </Field>
-        <p className="text-xs text-zinc-500">로그인 전 {terms.teacher}는 {terms.teacher} 역할로 고정되고 담당 {terms.class}을 지정할 수 없습니다.</p>
+        <p className="text-xs text-dim">로그인 전 {terms.teacher}는 {terms.teacher} 역할로 고정되고 담당 {terms.class}을 지정할 수 없습니다.</p>
         <button type="submit" disabled={!canSubmit} className={primaryButtonClass}>
           {pending ? '저장 중…' : '저장'}
         </button>
         {member.attendanceCount > 0 ? (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-dim">
             출석 기록 {member.attendanceCount}건이 있어 삭제할 수 없습니다. 더 이상 출석 대상이 아니면 비활성화해 주세요.
           </p>
         ) : (
@@ -482,7 +482,7 @@ function AddUnassignedSheet({
       <form onSubmit={submit} className="flex flex-col gap-3">
         <div>
           <p className="text-sm font-semibold">{user.name}</p>
-          <p className="text-xs text-zinc-500">{user.email}</p>
+          <p className="text-xs text-dim">{user.email}</p>
         </div>
         <Field label="역할">
           <RoleSelect value={role} onChange={setRole} />
@@ -522,7 +522,7 @@ function LinkPendingSheet({
       <form onSubmit={submit} className="flex flex-col gap-3">
         <div>
           <p className="text-sm font-semibold">{user.name}</p>
-          <p className="text-xs text-zinc-500">{user.email}</p>
+          <p className="text-xs text-dim">{user.email}</p>
         </div>
         <Field label={`연결할 로그인 전 ${terms.teacher}`}>
           <select value={memberId} onChange={(e) => setMemberId(e.target.value)} className={inputClass}>
@@ -534,7 +534,7 @@ function LinkPendingSheet({
             ))}
           </select>
         </Field>
-        <p className="text-xs text-zinc-500">연결하면 그동안의 {terms.teacher} 출석 기록이 이 계정으로 그대로 이어집니다.</p>
+        <p className="text-xs text-dim">연결하면 그동안의 {terms.teacher} 출석 기록이 이 계정으로 그대로 이어집니다.</p>
         <button type="submit" disabled={pending || memberId === ''} className={primaryButtonClass}>
           {pending ? '연결 중…' : '연결'}
         </button>

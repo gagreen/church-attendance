@@ -5,7 +5,7 @@
 ## 설계 원칙
 
 - `attendance`는 1행 = 학생 1명 × 1일인 세로형(long format) 구조로 두고 데이터 모델의 중심으로 삼는다 — 조회·통계 쿼리를 단순하게 유지하기 위함이다.
-- 기본키는 전부 `uuid default gen_random_uuid()`를 쓴다. 사람이 읽기 좋은 코드형 ID(`c01`/`s014` 등)는 만들지 않는다 — 수동 채번 로직이 필요 없도록 하기 위함이며, 화면에 표시할 때는 `name`/`date` 등 실제 값으로 보여주고 uuid는 노출하지 않는다.
+- 기본키는 전부 `uuid default gen_random_uuid()`를 쓴다. 사람이 읽기 좋은 코드형 ID(`c01`/`s014` 등)는 만들지 않는다 — 수동 채번 로직이 필요 없도록 하기 위함이며, 화면에 표시할 때는 `name`/`date` 등 실제 값으로 보여주고 uuid는 노출하지 않는다. 출석 일괄 저장만 새 행의 `id`를 저장 요청 id의 해시로 직접 정한다([선행 요청의 식별](screens/attendance-input.md#저장-탭마다-즉시-저장하지-않고-일괄-저장한다api-호출-절약)).
 - 정규화 원칙: 한 사실은 한 곳에만 저장한다. 예외적으로 `attendance.class_id`는 `students.class_id`와 별개로 유지하는데, 이는 정규화 위반이 아니라 "그 날짜 시점에 속했던 반"이라는 별개의 사실이기 때문이다(아래 "반 이동 처리" 참고).
 - 코멘트는 2종을 구분해서 유지한다: `attendance.comment`(당일 사유, 예: 지각 이유)와 `student_notes`(지속적 특이사항, 예: 알레르기). 하나로 합치지 않는다.
 - 모든 테이블에 RLS(Row Level Security)를 활성화한다. 클라이언트(브라우저)는 `anon` 키로만 접근하므로, 권한 체크를 애플리케이션 코드에만 의존하지 않고 DB가 강제한다.
@@ -17,7 +17,7 @@
 3. Authentication → URL Configuration에 로컬(`http://localhost:3000`)과 프로덕션(Vercel 도메인) 리디렉션 URL을 모두 추가.
 4. Database → Extensions에서 `pgcrypto`(uuid 생성용) 활성화 확인 — Supabase는 기본으로 켜져 있는 경우가 많지만 확인 필요.
 5. 로컬에서 `supabase init` → `supabase link --project-ref <project-ref>` 후, 아래 스키마를 `supabase/migrations/0001_init.sql`로 작성하고 `supabase db push`.
-6. 최초 교회 관리자 지정 — 본인이 앱에 Google 로그인을 한 번 하면 `register_self()`가 `teachers` 행을 만든다(이때는 소속이 없어 대기 화면). 그다음 SQL Editor에서 `is_church_admin = true`를 1회 설정한다(예시 SQL: [auth-setup.md](auth-setup.md#3-최초-교회-관리자-지정)). 이후 부서 생성(설정 > `부서` 탭)·교사 배정은 앱에서 한다.
+6. 최초 교회 관리자 지정 — 본인이 앱에 Google 로그인을 한 번 하면 `register_self()`가 `teachers` 행을 만든다(이때는 소속이 없어 대기 화면). 그다음 SQL Editor에서 `is_church_admin = true`를 1회 설정한다(예시 SQL: [auth-setup.md](auth-setup.md#3-최초-교회-관리자-지정)). 이후 부서 생성(설정 > `교회 관리` 탭)·교사 배정은 앱에서 한다.
 
 ## 테이블 스키마
 
@@ -211,7 +211,7 @@ create table notification_log (
 
 - `push_subscriptions.endpoint`: 푸시 서비스가 기기마다 준 주소이고 서버가 여기로 POST한다. 내부망 주소를 넣을 수 없게 호스트를 제한한다. 기본키를 uuid로 두지 않는 이유는 같은 기기의 재구독·계정 변경을 `on conflict (endpoint)`로 한 행에 모으기 위해서다.
 - `notification_log`: 중복 발송 방지용. 먼저 insert에 성공한 호출만 보낸다. 앱 화면에는 쓰지 않는다.
-- `attendance` unique `(date, student_id)`: 같은 학생이 같은 날 두 번 기록되는 것을 DB가 막는다. 저장 로직은 "있으면 update, 없으면 insert"가 아니라 `upsert(onConflict: 'date,student_id')`로 짠다 — 두 교사가 동시에 같은 학생·같은 날짜를 저장해도 경합 없이 하나로 수렴한다.
+- `attendance` unique `(date, student_id)`: 같은 학생이 같은 날 두 번 기록되는 것을 DB가 막는다. 저장 로직은 먼저 조회해서 insert·update를 고르지 않는다. 단건은 `upsert(onConflict: 'date,student_id')`, 일괄 저장은 `ON CONFLICT DO NOTHING` insert와 `last_modified_at`을 조건으로 건 update로 쓴다(`lib/db/versionedWrite.ts`) — 동시에 저장해도 하나로 수렴하고, 늦게 도착한 이전 요청이 나중 값을 덮지 않는다.
 - `attendance.recorded_by`/`last_modified_by`는 `teachers.id`(uuid, Supabase Auth 사용자 id와 동일)를 참조한다. 화면에 표시할 이름이 필요하면 조인해서 가져온다 — 별도 텍스트 컬럼으로 이름을 중복 저장하지 않는다.
 - `classes`에는 담당 교사 컬럼을 두지 않는다. "이 반 담당 교사가 누구인지"는 `teacher_classes` 조인으로 구한다.
 - `class_weekly_reviews` 행은 삭제하지 않는다(delete 미부여) — 답글이 FK로 걸려 있어 행이 사라지면 답글이 유실되기 때문이다. 내용을 지우면 빈 문자열(`body = ''`)로 남고, 화면은 이를 "총평 없음"으로 취급한다.

@@ -17,7 +17,7 @@ export default async function NotificationsPage() {
       <AppHeader teacher={teacher} />
       <main className="mx-auto w-full max-w-3xl px-4 py-6">
         <h1 className="text-lg font-semibold">알림</h1>
-        <p className="mt-2 text-sm text-zinc-500">
+        <p className="mt-2 text-sm text-dim">
           주일 낮 12시대에 담당 {terms.class}의 출석이나 주간 총평이 아직 남아 있으면 알려 드립니다. 담당 {terms.class}이 지정된 {terms.teacher}에게만
           보냅니다.
         </p>

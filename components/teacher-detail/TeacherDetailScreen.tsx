@@ -38,12 +38,12 @@ export function TeacherDetailScreen({ memberId, initialDetail }: { memberId: str
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="border-b border-zinc-200 dark:border-zinc-800">
+      <header className="border-b border-edge">
         <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-3">
           <Link
             href="/statistics?view=teacher"
             aria-label="뒤로가기"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-lg hover:bg-mint"
           >
             ←
           </Link>
@@ -51,12 +51,12 @@ export function TeacherDetailScreen({ memberId, initialDetail }: { memberId: str
             <p className="flex items-center gap-2 text-base font-semibold">
               <span className="truncate">{teacher.name}</span>
               {teacher.isPending && (
-                <span className="shrink-0 rounded-full bg-zinc-200 px-2 py-0.5 text-xs font-normal text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                <span className="shrink-0 rounded-full bg-edge px-2 py-0.5 text-xs font-normal text-dim">
                   로그인 전
                 </span>
               )}
             </p>
-            <p className="text-xs text-zinc-500">{teacher.classNames.join(', ') || `담당 ${terms.class} 없음`}</p>
+            <p className="text-xs text-dim">{teacher.classNames.join(', ') || `담당 ${terms.class} 없음`}</p>
           </div>
         </div>
       </header>
@@ -68,7 +68,7 @@ export function TeacherDetailScreen({ memberId, initialDetail }: { memberId: str
             aria-label="연도"
             value={year}
             onChange={(e) => changeYear(Number(e.target.value))}
-            className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-sm font-medium dark:border-zinc-700 dark:bg-zinc-900"
+            className="min-h-11 rounded-lg border border-line bg-paper px-2 py-1 text-sm font-medium"
           >
             {detail.availableYears.map((y) => (
               <option key={y} value={y}>
@@ -84,31 +84,31 @@ export function TeacherDetailScreen({ memberId, initialDetail }: { memberId: str
             <button
               type="button"
               onClick={() => changeYear(year)}
-              className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-950/40"
+              className="min-h-11 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-950/40"
             >
               다시 시도
             </button>
           </div>
         ) : (
           <div className={loadState === 'loading' ? 'opacity-60' : ''}>
-            <p className="mb-3 text-xs text-zinc-500">
+            <p className="mb-3 text-xs text-dim">
               출석 {summary.출석}
               {(detail.showLateButton || summary.지각 > 0) && <> · 지각 {summary.지각}</>} · 결석 {summary.결석} · 공예배{' '}
               {summary.공예배}
             </p>
 
             {history.length === 0 ? (
-              <p className="py-8 text-center text-sm text-zinc-400">{year}년 기록이 없습니다.</p>
+              <p className="py-8 text-center text-sm text-dim">{year}년 기록이 없습니다.</p>
             ) : (
-              <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+              <ul className="flex flex-col divide-y divide-edge rounded-xl border border-edge">
                 {history.map((row) => (
                   <li key={row.date} className="flex items-start gap-3 px-3 py-2.5 text-sm">
                     <span className="w-28 shrink-0 tabular-nums">{formatDateLabel(row.date)}</span>
-                    <span className={`shrink-0 rounded-md border px-2 text-xs leading-5 ${STATUS_STYLE[row.status].idle}`}>
+                    <span className={`shrink-0 rounded-md border px-2 text-xs leading-5 ${STATUS_STYLE[row.status].fill}`}>
                       {row.status}
                     </span>
                     {row.comment && (
-                      <span className="min-w-0 whitespace-pre-wrap break-words text-zinc-600 dark:text-zinc-300">{row.comment}</span>
+                      <span className="min-w-0 whitespace-pre-wrap break-words text-dim">{row.comment}</span>
                     )}
                   </li>
                 ))}

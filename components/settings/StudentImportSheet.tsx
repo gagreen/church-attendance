@@ -112,7 +112,7 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium">없는 반은 새로 만들기</p>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-dim">
                 끄면 없는 반이 적힌 행은 오류가 됩니다. 켜면 이름이 같은 비활성 반은 다시 활성화합니다.
               </p>
             </div>
@@ -123,7 +123,7 @@ export function StudentImportSheet({ onClose }: { onClose: () => void }) {
               label="없는 반은 새로 만들기"
             />
           </div>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-dim">
             양식 파일(.xlsx, 1MB·200명 이하)에 작성해 주세요. 이름과 생년월일이 같은 {terms.student}은 새로 만들지 않고 갱신합니다.
           </p>
 
@@ -180,17 +180,17 @@ function NewClasses({ classes }: { classes: ImportNewClass[] }) {
 }
 
 function ResultRows({ rows }: { rows: ImportRowResult[] }) {
-  const errorClass = (row: ImportRowResult) => (row.action === 'error' ? 'text-red-600 dark:text-red-400' : '');
+  const errorClass = (row: ImportRowResult) => (row.action === 'error' ? 'text-danger' : '');
 
   return (
     <>
       <ul className="flex flex-col gap-2 sm:hidden">
         {rows.map((r) => (
-          <li key={r.rowNumber} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+          <li key={r.rowNumber} className="rounded-xl border border-edge p-3">
             <p className="text-sm font-semibold">
-              {r.name || '(이름 없음)'} <span className="text-xs font-normal text-zinc-500">{r.rowNumber}행</span>
+              {r.name || '(이름 없음)'} <span className="text-xs font-normal text-dim">{r.rowNumber}행</span>
             </p>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-dim">
               {r.departmentName || '-'} · {r.className || '-'} · {r.gradeLabel ?? '-'}
             </p>
             <p className={`text-xs ${errorClass(r)}`}>{resultText(r)}</p>
@@ -198,7 +198,7 @@ function ResultRows({ rows }: { rows: ImportRowResult[] }) {
         ))}
       </ul>
       <table className="hidden w-full text-left text-sm sm:table">
-        <thead className="text-xs text-zinc-500">
+        <thead className="text-xs text-dim">
           <tr>
             {['행', '이름', '부서', '반', '학년/나이', '결과'].map((h) => (
               <th key={h} scope="col" className="px-2 py-1 font-medium">
@@ -209,7 +209,7 @@ function ResultRows({ rows }: { rows: ImportRowResult[] }) {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.rowNumber} className="border-t border-zinc-200 align-top dark:border-zinc-800">
+            <tr key={r.rowNumber} className="border-t border-edge align-top">
               <td className="px-2 py-1.5">{r.rowNumber}</td>
               <td className="px-2 py-1.5">{r.name || '-'}</td>
               <td className="px-2 py-1.5">{r.departmentName || '-'}</td>

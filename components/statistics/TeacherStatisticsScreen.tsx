@@ -3,18 +3,21 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { getTeacherStatistics, type TeacherStatisticsResult } from '@/app/actions/teacherStatistics';
+import { DownloadButton } from '@/components/shared/DownloadButton';
 import { useTerms } from '@/components/shared/terms';
 import { addMonths, formatMonthLabel } from '@/lib/date';
 import { CountsLine, formatRate } from './MonthlyStatisticsScreen';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
-// 통계 > 교사 서브 탭. 현재 부서 교사의 월간 출석률이며, 이름을 누르면 출석 이력으로 간다.
+// 통계 > 교사 통계 탭. 현재 부서 교사의 월간 출석률이며, 이름을 누르면 출석 이력으로 간다.
 export function TeacherStatisticsScreen({
   currentMonth,
+  departmentName,
   initialResult,
 }: {
   currentMonth: string;
+  departmentName: string;
   initialResult: TeacherStatisticsResult;
 }) {
   const terms = useTerms();
@@ -68,13 +71,13 @@ export function TeacherStatisticsScreen({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="sticky top-0 z-10 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+      <div className="sticky top-0 z-10 border-b border-edge bg-paper/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-end gap-0.5 px-4 py-2">
           <button
             type="button"
             onClick={() => changeMonth(addMonths(month, -1))}
             aria-label="이전 달"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-lg hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-lg hover:bg-mint"
           >
             ‹
           </button>
@@ -84,7 +87,7 @@ export function TeacherStatisticsScreen({
             onClick={() => changeMonth(addMonths(month, 1))}
             disabled={month >= currentMonth}
             aria-label="다음 달"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-lg hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-zinc-800"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-lg hover:bg-mint disabled:cursor-not-allowed disabled:opacity-30"
           >
             ›
           </button>
@@ -98,7 +101,7 @@ export function TeacherStatisticsScreen({
             <button
               type="button"
               onClick={() => changeMonth(month)}
-              className="rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-950/40"
+              className="min-h-11 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-950/40"
             >
               다시 시도
             </button>
@@ -107,32 +110,32 @@ export function TeacherStatisticsScreen({
           <div className={loadState === 'loading' ? 'opacity-60' : ''}>
             <p className="mb-3 text-sm font-semibold tabular-nums">
               부서 전체 출석률 {formatRate(summary.presentRate)}
-              <span className="ml-1.5 text-xs font-normal text-zinc-500">
+              <span className="ml-1.5 text-xs font-normal text-dim">
                 (기록 {summary.recordedCount}/{summary.expectedSlots})
               </span>
             </p>
 
             {teachers.length === 0 ? (
-              <p className="py-6 text-center text-sm text-zinc-400">{terms.teacher}가 없습니다.</p>
+              <p className="py-6 text-center text-sm text-dim">{terms.teacher}가 없습니다.</p>
             ) : (
-              <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+              <ul className="flex flex-col divide-y divide-edge rounded-card border border-edge bg-paper">
                 {teachers.map((t) => (
                   <li key={t.memberId}>
                     <Link
                       href={`/teachers/${t.memberId}`}
-                      className="flex flex-col gap-0.5 px-3 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                      className="flex flex-col gap-0.5 px-3 py-2.5 hover:bg-mint"
                     >
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="min-w-0 text-sm font-medium">
                           {t.teacherName}
-                          <span className="ml-1.5 text-xs font-normal text-zinc-500">
+                          <span className="ml-1.5 text-xs font-normal text-dim">
                             {t.classNames.join(', ') || `담당 ${terms.class} 없음`}
                             {t.isPending && ' · 로그인 전'}
                           </span>
                         </span>
                         <span className="shrink-0 text-sm font-semibold tabular-nums">{formatRate(t.presentRate)}</span>
                       </div>
-                      <p className="text-xs text-zinc-500">
+                      <p className="text-xs text-dim">
                         <CountsLine counts={t.counts} />
                       </p>
                     </Link>
@@ -144,16 +147,15 @@ export function TeacherStatisticsScreen({
         )}
 
         <div className="mt-6 flex flex-col items-center gap-2">
-          <button
-            type="button"
+          <DownloadButton
+            label="통계 리포트 다운로드"
+            scope={`${formatMonthLabel(month)} · ${departmentName} 전체 ${terms.teacher}`}
+            exporting={exporting}
+            disabled={loadState !== 'ready'}
             onClick={handleExport}
-            disabled={exporting || loadState !== 'ready'}
-            className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          >
-            {exporting ? '만드는 중…' : '엑셀로 내보내기'}
-          </button>
+          />
           {exportFailed && (
-            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            <p role="alert" className="text-sm text-danger">
               엑셀 내보내기에 실패했습니다. 다시 시도해 주세요.
             </p>
           )}

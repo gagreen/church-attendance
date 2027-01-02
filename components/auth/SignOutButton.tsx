@@ -10,7 +10,7 @@ export function SignOutButton({ className }: { className?: string }) {
         type="submit"
         className={
           className ??
-          'rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800'
+          'min-h-11 rounded-lg border border-line px-3 py-2 text-sm text-ink transition hover:bg-mint'
         }
       >
         로그아웃
