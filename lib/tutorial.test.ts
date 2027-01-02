@@ -24,7 +24,7 @@ describe('tutorialSteps', () => {
       tutorialSteps('pastor', 'weekly-report', TERMS.youth),
     ]);
     expect(text).toContain('목장');
-    expect(text).toContain('청년마다');
+    expect(text).toContain('청년별');
     expect(text).not.toMatch(/학생|반을|반별|반 /);
   });
 });

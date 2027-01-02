@@ -14,35 +14,35 @@ export const TUTORIAL_HREF = '/?tour=1';
 export function tutorialSteps(role: TeacherRole, screen: TutorialScreen, terms: Terms): TutorialStep[] {
   if (role === 'teacher' && screen === 'attendance') {
     return [
-      { target: 'filters', text: `날짜와 ${terms.class}을 확인하세요. 처음에는 이번 주 일요일이 선택되어 있습니다.` },
-      { target: 'status', text: `${terms.student}마다 출석 상태를 누르세요.` },
+      { target: 'filters', text: `날짜와 ${terms.class}을 확인해 주세요. 처음에는 이번 주 일요일입니다.` },
+      { target: 'status', text: `${terms.student}별로 출석을 체크해 주세요.` },
       {
         target: 'save',
-        text: `다 눌렀으면 출석을 확정하세요. 선택하지 않은 ${terms.student}은 결석으로 저장되고, 확정한 뒤에도 고칠 수 있습니다.`,
+        text: `체크를 마치면 ‘출석 확정’을 눌러 주세요. 누르지 않은 ${terms.student}은 결석 처리되며, 나중에 고치실 수 있습니다.`,
       },
       {
         target: 'review',
-        text: `이번 주 ${terms.class} 모임 내용을 적어 주세요. 입력하면 자동으로 저장됩니다.`,
-        fallback: { target: 'scope', text: `${terms.class} 하나를 고르면 아래에 주간 총평을 쓸 수 있습니다.` },
+        text: `${terms.class} 모임 내용을 남겨 주세요. 자동으로 저장됩니다.`,
+        fallback: { target: 'scope', text: `${terms.class}을 선택하시면 주간 총평을 쓰실 수 있습니다.` },
       },
     ];
   }
 
   if (role === 'pastor' && screen === 'attendance') {
     return [
-      { target: 'filters', text: `날짜와 ${terms.class}을 골라 출석을 볼 수 있습니다.` },
-      { target: 'status', text: '필요하면 출석 상태를 직접 입력하거나 고칠 수 있습니다.' },
-      { target: 'nav-weekly-report', text: `${terms.class}별 총평을 읽고 답글을 쓰는 곳입니다. ‘다음’을 누르면 이동합니다.` },
+      { target: 'filters', text: `날짜를 바꾸면 지난 출석도 보실 수 있습니다.` },
+      { target: 'status', text: '출석은 여기서 바로 고치실 수 있습니다.' },
+      { target: 'nav-weekly-report', text: `${terms.class}별 총평과 답글은 주간보고에서 보실 수 있습니다.` },
     ];
   }
 
   if (role === 'pastor' && screen === 'weekly-report') {
     return [
-      { target: 'filters', text: `보고 싶은 주와 ${terms.class}을 고르세요.` },
+      { target: 'filters', text: `보실 주와 ${terms.class}을 선택해 주세요.` },
       {
         target: 'reply',
-        text: '총평을 읽고 여기에 답글을 남겨 주세요. ‘답글 등록’을 눌러야 저장됩니다.',
-        fallback: { target: 'review', text: '총평이 올라오면 여기에 답글을 쓸 수 있습니다.' },
+        text: '답글을 쓰신 뒤 ‘답글 등록’을 눌러 주세요.',
+        fallback: { target: 'review', text: '아직 올라온 총평이 없습니다. 총평이 올라오면 답글을 쓰실 수 있습니다.' },
       },
     ];
   }
