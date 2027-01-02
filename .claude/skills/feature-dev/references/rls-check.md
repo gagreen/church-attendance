@@ -32,7 +32,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 | 교사(1·2반) | teacher1@example.com | 11111111-1111-1111-1111-111111111102 |
 | 교사(3·4반) | teacher2@example.com | 11111111-1111-1111-1111-111111111103 |
 | 교사(5·6반) | teacher3@example.com | 11111111-1111-1111-1111-111111111104 |
-| 목사님 | pastor@example.com | 11111111-1111-1111-1111-111111111105 |
+| 교역자 | pastor@example.com | 11111111-1111-1111-1111-111111111105 |
 
 ## 특정 사용자로 쿼리 실행
 
@@ -51,6 +51,6 @@ rollback;
 
 ## 꼭 확인할 조합
 
-- 관리자 · 교사 · 목사님 각각 조회 / 쓰기
+- 관리자 · 교사 · 교역자 각각 조회 / 쓰기
 - 반에 종속된 데이터라면 `teachers_can_view_all`을 끈 상태도 확인한다(관리자 세션 또는 `postgres` 역할로 `update app_settings set teachers_can_view_all = false;` 후 교사 계정으로 재확인 — 트랜잭션 안에서 하고 rollback).
 - "아무것도 안 보이는" 결과는 정책 누락일 가능성이 높다. 0건이 기대값인지 반드시 대조한다.

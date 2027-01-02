@@ -50,7 +50,7 @@ export function weeklyReportHref(selection: WeeklyOverviewParams): string {
   return `/weekly-report?weekStart=${selection.weekStart}&classId=${selection.classId}`;
 }
 
-// 목사님 답글 입력란의 id이자 주소의 앵커.
+// 교역자 답글 입력란의 id이자 주소의 앵커.
 export function replyAnchor(classId: string): string {
   return `reply-${classId}`;
 }

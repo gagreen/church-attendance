@@ -175,7 +175,7 @@ export type AddNewcomerResult =
   | { status: 'duplicate' } // 부서에 같은 이름의 학생이 있어 저장하지 않음
   | { status: 'error'; error: string };
 
-// 출석 입력 화면의 새가족 추가. 부서에 역할이 있으면 누구나(관리자·교사·목사님) 할 수 있다.
+// 출석 입력 화면의 새가족 추가. 부서에 역할이 있으면 누구나(관리자·교사·교역자) 할 수 있다.
 export async function addNewcomer(params: AddNewcomerParams): Promise<AddNewcomerResult> {
   const teacher = await requireTeacher();
   if (!isUuid(params.departmentId) || !roleInDepartment(teacher, params.departmentId)) {

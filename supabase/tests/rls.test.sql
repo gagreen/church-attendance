@@ -45,7 +45,7 @@ select is(can_reset_password('11111111-1111-1111-1111-111111111103'), false, '�
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
 select is(can_reset_password('11111111-1111-1111-1111-111111111103'), false, '재설정: 교사는 불가');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
-select is(can_reset_password('11111111-1111-1111-1111-111111111103'), false, '재설정: 목사님은 불가');
+select is(can_reset_password('11111111-1111-1111-1111-111111111103'), false, '재설정: 교역자는 불가');
 reset role;
 
 -- 픽스처: 정부장(...106)을 교회 관리자로, 신규(...107)를 초등부 교사로. 블록 끝에서 되돌린다.
@@ -93,47 +93,47 @@ select lives_ok(
 select throws_ok(
   $$ insert into class_review_replies (review_id, body, created_by)
      values ('33333333-3333-3333-3333-333333333301', '답글', auth.uid()) $$,
-  '42501', null, '교회 관리자: 총평 답글 작성 불가(목사님 전용)');
+  '42501', null, '교회 관리자: 총평 답글 작성 불가(교역자 전용)');
 update departments set show_late_button = false where name = '청소년부';
 reset role;
 select is((select show_late_button from departments where name = '청소년부'), false, '관리자: 부서 설정 수정 가능');
 update departments set show_late_button = true where name = '청소년부';
 
--- ===== 목사님(청소년부) =====
+-- ===== 교역자(청소년부) =====
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
 
-select is((select count(*) from students), 20::bigint, '목사님: 소속 부서 학생만 조회');
-select is((select count(*) from attendance), 20::bigint, '목사님: 소속 부서 출석만 조회');
-select is((select count(*) from teachers), 1::bigint, '목사님: teachers는 본인 행만 조회');
+select is((select count(*) from students), 20::bigint, '교역자: 소속 부서 학생만 조회');
+select is((select count(*) from attendance), 20::bigint, '교역자: 소속 부서 출석만 조회');
+select is((select count(*) from teachers), 1::bigint, '교역자: teachers는 본인 행만 조회');
 select lives_ok(
   $$ insert into attendance (date, class_id, student_id, status, recorded_by, last_modified_by)
      select '2026-12-27', class_id, id, '출석', auth.uid(), auth.uid() from students limit 1 $$,
-  '목사님: 소속 부서 학생 출석 쓰기 가능');
+  '교역자: 소속 부서 학생 출석 쓰기 가능');
 select lives_ok(
   $$ insert into student_notes (student_id, note, created_by) select id, '메모', auth.uid() from students limit 1 $$,
-  '목사님: 소속 부서 학생 메모 쓰기 가능');
+  '교역자: 소속 부서 학생 메모 쓰기 가능');
 select lives_ok(
   $$ insert into teacher_attendance (date, member_id, status, recorded_by, last_modified_by)
      values ('2026-12-13', '44444444-4444-4444-4444-444444444402', '출석', auth.uid(), auth.uid()) $$,
-  '목사님: 교사 출석 입력 가능');
+  '교역자: 교사 출석 입력 가능');
 select lives_ok(
   $$ insert into class_review_replies (review_id, body, created_by)
      values ('33333333-3333-3333-3333-333333333301', '답글', auth.uid()) $$,
-  '목사님: 본인 명의 총평 답글 작성 가능');
+  '교역자: 본인 명의 총평 답글 작성 가능');
 select throws_ok(
   $$ insert into class_review_replies (review_id, body, created_by)
      values ('33333333-3333-3333-3333-333333333301', '답글', '11111111-1111-1111-1111-111111111101') $$,
-  '42501', null, '목사님: 다른 사람 명의 답글 작성 불가');
+  '42501', null, '교역자: 다른 사람 명의 답글 작성 불가');
 select throws_ok(
   $$ insert into class_review_replies (review_id, body, created_by)
      values ('33333333-3333-3333-3333-333333333307', '답글', auth.uid()) $$,
-  '42501', null, '목사님: 다른 부서 총평에 답글 불가');
+  '42501', null, '교역자: 다른 부서 총평에 답글 불가');
 update students set name = name || '!';
 update departments set show_late_button = false;
 reset role;
-select is((select count(*) from students where name like '%!'), 0::bigint, '목사님: 학생 마스터 수정 불가');
-select is((select show_late_button from departments where name = '청소년부'), true, '목사님: 부서 설정 수정 불가');
+select is((select count(*) from students where name like '%!'), 0::bigint, '교역자: 학생 마스터 수정 불가');
+select is((select show_late_button from departments where name = '청소년부'), true, '교역자: 부서 설정 수정 불가');
 
 -- ===== 교사(김교사, 청소년부+초등부 겸임), 전체 보기 on =====
 set local role authenticated;
@@ -194,8 +194,8 @@ select is((select count(*) from students), 6::bigint, '교사(전체 보기 off)
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111101","role":"authenticated"}', true);
 select is((select count(*) from students), 25::bigint, '교회 관리자(전체 보기 off): 전체 조회');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
--- 22 = 픽스처 20건 + 목사님 1건 + 김교사 1건(청소년부)
-select is((select count(*) from attendance), 22::bigint, '목사님(전체 보기 off): 소속 부서 출석 전체 조회');
+-- 22 = 픽스처 20건 + 교역자 1건 + 김교사 1건(청소년부)
+select is((select count(*) from attendance), 22::bigint, '교역자(전체 보기 off): 소속 부서 출석 전체 조회');
 reset role;
 update departments set teachers_can_view_all = true where name = '청소년부';
 
@@ -382,7 +382,7 @@ select is(
   'assign-new1@example.com', '배정 대기 목록: 현재 확인된 Auth 이메일 표시');
 select lives_ok(
   format($$ select assign_unassigned_user(%L, '11111111-1111-1111-1111-111111111112', 'pastor') $$, current_setting('test.youth_dept')),
-  '배정 대기 추가: 이메일이 바뀐 계정을 목사님으로 배정');
+  '배정 대기 추가: 이메일이 바뀐 계정을 교역자로 배정');
 select lives_ok(
   format($$ select assign_unassigned_user(%L, '11111111-1111-1111-1111-111111111113', 'teacher') $$, current_setting('test.youth_dept')),
   '배정 대기 추가: 이메일이 바뀐 계정을 교사로 배정');
@@ -400,7 +400,7 @@ select is(
 select is(
   (select role from teacher_departments
    where teacher_id = '11111111-1111-1111-1111-111111111112' and department_id = current_setting('test.youth_dept')::uuid),
-  'pastor', '배정 대기 추가: 계정에 연결된 목사님 소속');
+  'pastor', '배정 대기 추가: 계정에 연결된 교역자 소속');
 
 -- ===== 정책 전용 헬퍼는 API 비노출 스키마 =====
 select hasnt_function('public', 'class_dept', array['uuid'], '정책 전용 헬퍼는 public에 없음');
@@ -476,7 +476,7 @@ select is_empty(
   $$ update students set school = '바꿈' where name = '일괄등록' returning id $$, '개인정보: 교사는 수정 불가');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
 select is_empty(
-  $$ select school from students where name = '일괄등록' $$, '개인정보: 다른 부서 목사님은 조회 불가');
+  $$ select school from students where name = '일괄등록' $$, '개인정보: 다른 부서 교역자는 조회 불가');
 reset role;
 delete from students where name = '일괄등록';
 
@@ -515,7 +515,7 @@ update departments set teachers_can_view_other_phones = false;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
 update departments set teachers_can_view_other_phones = false;
 select is_empty(
-  $$ update student_contacts set phone = '012' returning student_id $$, '전화번호: 목사님은 수정 불가');
+  $$ update student_contacts set phone = '012' returning student_id $$, '전화번호: 교역자는 수정 불가');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
 select is((select count(*) from student_contacts), 0::bigint, '전화번호: 다른 부서 관리자는 0건');
 select throws_ok(
@@ -525,7 +525,7 @@ update departments set teachers_can_view_other_phones = false;
 reset role;
 select is(
   (select array_agg(id) from departments where not teachers_can_view_other_phones),
-  array['66666666-6666-6666-6666-666666666602'::uuid], '전화번호 설정: 부서 관리자만 자기 부서를 수정(교사·목사님은 0건)');
+  array['66666666-6666-6666-6666-666666666602'::uuid], '전화번호 설정: 부서 관리자만 자기 부서를 수정(교사·교역자는 0건)');
 update departments set teachers_can_view_other_phones = true;
 reset role;
 update departments set teachers_can_view_all = true, teachers_can_view_other_phones = false where id = current_setting('test.youth_dept')::uuid;
@@ -545,7 +545,7 @@ select is((select count(*) from student_contacts where student_id = current_sett
   '전화번호(설정 꺼짐): 관리자 조회');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
 select is((select count(*) from student_contacts where student_id = current_setting('test.contact_student')::uuid), 1::bigint,
-  '전화번호(설정 꺼짐): 목사님 조회');
+  '전화번호(설정 꺼짐): 교역자 조회');
 reset role;
 update departments set teachers_can_view_all = false, teachers_can_view_other_phones = true where id = current_setting('test.youth_dept')::uuid;
 set local role authenticated;
@@ -560,7 +560,7 @@ select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-1111111
 select is((select count(*) from student_contacts where student_id = current_setting('test.contact_newcomer')::uuid), 1::bigint,
   '전화번호(둘 다 꺼짐): 새가족 반은 그 부서 교사 조회');
 
--- 다른 부서: 초등부 학생의 번호는 청소년부에만 속한 교사·목사님에게 0건
+-- 다른 부서: 초등부 학생의 번호는 청소년부에만 속한 교사·교역자에게 0건
 -- 앞 블록에서 이교사가 초등부에도 배정됐으므로 그 소속을 잠시 끈다.
 reset role;
 update teacher_departments set is_active = false
@@ -576,7 +576,7 @@ select is((select count(*) from student_contacts where student_id = current_sett
   '전화번호: 다른 부서 새가족 반은 교사 0건');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
 select is((select count(*) from student_contacts where student_id = current_setting('test.contact_elem')::uuid), 0::bigint,
-  '전화번호: 다른 부서 목사님은 0건');
+  '전화번호: 다른 부서 교역자는 0건');
 reset role;
 select ok(
   not has_table_privilege('anon', 'student_contacts', 'select')
@@ -618,7 +618,7 @@ select lives_ok(
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
 select is(
   (select count(*) from student_notes where student_id = current_setting('test.moving_student')::uuid), 1::bigint,
-  '학생 이동: 메모는 학생을 따라 도착 부서(청소년부 목사님)에서 보임');
+  '학생 이동: 메모는 학생을 따라 도착 부서(청소년부 교역자)에서 보임');
 select is(
   (select count(*) from attendance where student_id = current_setting('test.moving_student')::uuid), 0::bigint,
   '학생 이동: 이전 출석은 당시 반(초등부)에 남아 도착 부서에서 안 보임');
@@ -908,7 +908,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111105","role":"authenticated"}', true);
 select isnt(
   add_newcomer(current_setting('test.youth_dept')::uuid, '목사님추가', null, '2026-12-20', false), null::uuid,
-  '새가족 추가: 목사님 가능');
+  '새가족 추가: 교역자 가능');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
 select isnt(
   add_newcomer('66666666-6666-6666-6666-666666666602', '관리자추가', null, '2026-12-20', false), null::uuid,
@@ -977,7 +977,7 @@ select throws_ok(
   '23514', null, '미래 생년월일 저장 거부');
 
 -- ===== 교사 월간 통계(teacher_month_stats) =====
--- 대상이 아닌 목사님 소속(...405)과 다른 달 기록은 집계에서 빠져야 한다.
+-- 대상이 아닌 교역자 소속(...405)과 다른 달 기록은 집계에서 빠져야 한다.
 insert into teacher_attendance (date, member_id, status, recorded_by, last_modified_by)
 select v.date::date, v.member_id::uuid, v.status, '11111111-1111-1111-1111-111111111101', '11111111-1111-1111-1111-111111111101'
 from (values
@@ -998,7 +998,7 @@ select results_eq(
   $$ values (null::uuid, 5, 1, 1, 2, 1, 60),
             ('44444444-4444-4444-4444-444444444402'::uuid, 4, 1, 1, 1, 1, 75),
             ('44444444-4444-4444-4444-444444444403'::uuid, 1, 0, 0, 1, 0, 0) $$,
-  '교사 통계: 목사님도 부서 합계·교사별 집계 조회(대상 아닌 소속·다른 달 제외)');
+  '교사 통계: 교역자도 부서 합계·교사별 집계 조회(대상 아닌 소속·다른 달 제외)');
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
 select results_eq(
   $$ select * from teacher_month_stats('2026-08-01', '66666666-6666-6666-6666-666666666602') order by member_id nulls first $$,
@@ -1108,7 +1108,7 @@ select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-1111111
 update departments set reminder_include_review = false;
 reset role;
 select is(
-  (select count(*) from departments where not reminder_include_review), 0::bigint, '리마인드 설정: 교사·목사님은 수정 불가');
+  (select count(*) from departments where not reminder_include_review), 0::bigint, '리마인드 설정: 교사·교역자는 수정 불가');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111106","role":"authenticated"}', true);
 update departments set reminder_include_review = false;

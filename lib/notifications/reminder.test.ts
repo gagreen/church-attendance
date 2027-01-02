@@ -88,7 +88,7 @@ describe('받는 사람', () => {
 
   it.each([
     ['관리자', { role: 'admin' }],
-    ['목사님', { role: 'pastor' }],
+    ['교역자', { role: 'pastor' }],
     ['비활성 소속', { is_active: false }],
     ['차단 계정', { teachers: { is_active: false } }],
     ['로그인 전 사전 등록', { teacher_id: null, teachers: null }],

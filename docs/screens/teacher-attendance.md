@@ -10,15 +10,15 @@
 
 | 항목 | 결정 |
 | --- | --- |
-| 대상 | 현재 부서의 활성 `role='teacher'` 소속(`teacher_departments`). 아직 로그인하지 않은 사전 등록 교사도 포함한다(연결된 계정이 차단됐으면 제외). 관리자·목사님은 출석 관리 대상이 아니다. 겸임 교사는 부서마다 따로 기록된다. |
-| 기록 주체 | **그 부서 활성 소속 전원**(교사·관리자·목사님, 교회 관리자 포함)이 그 부서 어떤 교사의 출석이든 입력·수정할 수 있다. 본인 체크인과 대리 입력을 구분하지 않는다. |
+| 대상 | 현재 부서의 활성 `role='teacher'` 소속(`teacher_departments`). 아직 로그인하지 않은 사전 등록 교사도 포함한다(연결된 계정이 차단됐으면 제외). 관리자·교역자는 출석 관리 대상이 아니다. 겸임 교사는 부서마다 따로 기록된다. |
+| 기록 주체 | **그 부서 활성 소속 전원**(교사·관리자·교역자, 교회 관리자 포함)이 그 부서 어떤 교사의 출석이든 입력·수정할 수 있다. 본인 체크인과 대리 입력을 구분하지 않는다. |
 | 상태 | 학생과 같은 4종(출석/지각/결석/공예배). 별도 상태를 만들지 않는다. |
 | 화면 | 출석 입력 화면(`/`)의 상단 탭. 별도 메뉴·라우트 없음. |
 | 통계·엑셀·이력 | 통계 화면의 `교사` 탭과 교사별 이력 화면(아래 "통계·엑셀·이력"). |
 
 ## 권한 모델 — 기존 규칙과 달라지는 점
 
-- **목사님도 이 탭에서 쓰기 가능**하다. 학생 탭의 출석·당일 코멘트·학생 메모도 입력·수정할 수 있고, 목사님에게 읽기 전용인 것은 반별 주간 총평 본문뿐이다([권한 모델](../permissions.md)).
+- **교역자도 이 탭에서 쓰기 가능**하다. 학생 탭의 출석·당일 코멘트·학생 메모도 입력·수정할 수 있고, 교역자에게 읽기 전용인 것은 반별 주간 총평 본문뿐이다([권한 모델](../permissions.md)).
 - 교사 출석은 반에 종속되지 않으므로 `teachers_can_view_all` 스위치·`can_access_class`의 영향을 받지 않는다. 그 부서 활성 소속이면 누구나 그 부서 교사 전체를 조회·입력한다.
 - 과거 날짜 수정 잠금 없음, 감사 필드(`recorded_*`, `last_modified_*`)로 추적 — 학생 출석과 동일 원칙.
 
@@ -59,9 +59,9 @@ create policy teacher_attendance_write on teacher_attendance for all
   with check (current_role_name() is not null and is_attendance_teacher(teacher_id));
 ```
 
-`is_attendance_teacher(uuid)`는 활성 `role='teacher'` 여부를 판단하는 `security definer` 헬퍼다. `teachers`가 본인·관리자만 select 가능해서, 정책 안에서 `exists (select ... from teachers)`로 직접 조회하면 일반 교사·목사님에게는 다른 교사 행이 보이지 않아 항상 거부된다.
+`is_attendance_teacher(uuid)`는 활성 `role='teacher'` 여부를 판단하는 `security definer` 헬퍼다. `teachers`가 본인·관리자만 select 가능해서, 정책 안에서 `exists (select ... from teachers)`로 직접 조회하면 일반 교사·교역자에게는 다른 교사 행이 보이지 않아 항상 거부된다.
 
-- 대상 검증을 RLS `with check`에 둔 이유: Server Action 검증이 누락돼도 관리자·목사님 행이 저장되지 않게 하기 위함(AGENTS.md의 이중 강제 원칙).
+- 대상 검증을 RLS `with check`에 둔 이유: Server Action 검증이 누락돼도 관리자·교역자 행이 저장되지 않게 하기 위함(AGENTS.md의 이중 강제 원칙).
 - `teachers` 테이블은 본인·관리자만 select 가능하므로, **교사 명단 조회는 RLS 우회 없이는 안 된다** — `security definer` 함수 `list_attendance_teachers()`(0008)가 활성 `role='teacher'`의 `id`, `name`, 담당 반 이름만 반환해 노출한다. 이메일 등 다른 컬럼은 내려주지 않는다.
 
 ## 화면
@@ -86,7 +86,7 @@ create policy teacher_attendance_write on teacher_attendance for all
 - **정렬**: 이름 가나다순 단일 리스트(학년 개념 없음). 각 행에 담당 반 이름을 작은 태그로 병기하고, 담당 반이 없으면 `담당 반 없음`.
 - **행 구성·상태 버튼·💬 코멘트·요약 바·미체크 틴트·지각 버튼 숨김 설정(`show_late_button`)·저장 방식(탭마다 즉시 저장하지 않고 일괄 저장, [attendance-input.md#저장](attendance-input.md#저장-탭마다-즉시-저장하지-않고-일괄-저장한다api-호출-절약))·저장 버튼(`출석 확정` 등)**: 학생 탭과 동일([attendance-input.md#저장-버튼](attendance-input.md#저장-버튼)). 이름은 탭해도 이동하지 않는다(이력 화면은 통계의 `교사` 탭에서 들어간다).
 - **요약 바**: 현재 탭 기준 집계. 교사 탭에서는 교사 명단 기준이다.
-- **읽기 전용 아님**: 목사님도 버튼이 활성화된다(위 권한 모델). 그 외 사용자도 본인 행과 타인 행을 구분해 표시하지 않는다.
+- **읽기 전용 아님**: 교역자도 버튼이 활성화된다(위 권한 모델). 그 외 사용자도 본인 행과 타인 행을 구분해 표시하지 않는다.
 
 ## 데이터 계약 — `app/actions/teacherAttendance.ts`
 
@@ -128,7 +128,7 @@ confirmTeacherAttendance({ departmentId, date, targetIds, missingIds, entries: T
 
 ## 통계·엑셀·이력 — `0015_teacher_statistics.sql`
 
-- **열람 권한**: 그 부서 활성 소속 전원(교사·관리자·목사님). 모두 **현재 부서**로 한정한다.
+- **열람 권한**: 그 부서 활성 소속 전원(교사·관리자·교역자). 모두 **현재 부서**로 한정한다.
 - **대상**: 입력 화면과 같은 현재 활성 교사 소속(사전 등록 포함). 비활성화·역할 변경된 사람의 과거 기록은 DB에만 남고 통계·엑셀·이력에는 나오지 않는다.
 - **출석률**: 학생과 같은 정의([statistics.md](statistics.md#출석률-정의-중요--반드시-이-정의를-그대로-구현할-것)). 기록이 0건이면 `기록 없음`(엑셀 `-`).
 - **통계 `교사` 탭**(`/statistics?view=teacher`): 월 이동, 부서 전체 출석률과 `기록 N/M`(M = 교사 수 × 그 달 일요일 수), 이름순 교사 목록(기록이 없는 교사 포함). 이름을 누르면 이력 화면으로 간다.
@@ -143,7 +143,7 @@ confirmTeacherAttendance({ departmentId, date, targetIds, missingIds, entries: T
 
 ## 구현 순서 제안
 
-1. `0008` 마이그레이션 + 명단 조회 함수 → 로컬 `supabase db reset` 후 **관리자·교사·목사님 계정 각각**으로 조회/쓰기, 관리자·목사님 행 저장 거부 확인.
+1. `0008` 마이그레이션 + 명단 조회 함수 → 로컬 `supabase db reset` 후 **관리자·교사·교역자 계정 각각**으로 조회/쓰기, 관리자·교역자 행 저장 거부 확인.
 2. `lib/db/teacherAttendance.ts` + 순수 로직 테스트(정렬·담당 반 병합).
 3. Server Actions → 탭 UI(`AttendanceScreen`에 탭 추가, 읽기 전용 판단을 탭 단위로 분리).
 4. 문서 갱신(아래).

@@ -7,7 +7,7 @@
 --   김교사   청소년부 교사(1·2반) + 초등부 교사(사랑반) — 겸임
 --   이교사   청소년부 교사(3·4반)
 --   박교사   청소년부 교사(5·6반)
---   최목사   청소년부 목사님
+--   최목사   청소년부 교역자
 --   정부장   초등부 관리자
 --   신규     로그인은 했지만 부서 배정 대기(소속 없음)
 --   한교사   청소년부에 이메일로 사전 등록, 아직 로그인 안 함 → 첫 로그인 때 소속이 자동 연결된다
@@ -87,7 +87,7 @@ from (values
 on conflict (id) do nothing;
 
 -- 6) teacher_classes: teachers_can_view_all을 끈 경우를 테스트할 수 있도록 교사마다 담당 반을 나눈다
---    (관리자·목사님은 매핑 불필요 — 전체 접근/전체 조회).
+--    (관리자·교역자는 매핑 불필요 — 전체 접근/전체 조회).
 insert into teacher_classes (teacher_id, class_id)
 select t.id, c.id from teachers t, classes c
 where (t.email, c.name) in (

@@ -186,6 +186,6 @@ type ReorganizeClassesParams = { groups: { name: string; studentIds: string[] }[
 
 ## 이 화면에서 다루지 않는 것 (범위 밖)
 
-- 교사·목사님의 학생 등록 — 출석 입력 화면의 [새가족 추가](attendance-input.md#새가족-추가)로만 한다. 이 화면은 관리자 전용이다.
+- 교사·교역자의 학생 등록 — 출석 입력 화면의 [새가족 추가](attendance-input.md#새가족-추가)로만 한다. 이 화면은 관리자 전용이다.
 - 예외 케이스 가드: 부서 관리자는 0명이 되어도 막지 않는다(교회 관리자가 관리할 수 있으므로). 활성 교회 관리자 0명은 DB 트리거(`last_active_church_admin`)가 막는다. 본인 소속을 비활성화/강등할 때는 확인창을 띄운다.
 - 계정 차단(`teachers.is_active`)·교회 관리자 지정·부서 생성은 교회 관리자 `교회 관리` 탭에서 다룬다(설계: [multi-department.md](multi-department.md) "단계별 진행" 3단계 메모). 새 환경의 최초 교회 관리자 지정만 SQL로 한다([auth-setup.md](../auth-setup.md)).

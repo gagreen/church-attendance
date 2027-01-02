@@ -58,7 +58,7 @@ function assertRole(teacher: Teacher, departmentId: string | null | undefined, a
   if (!role || !allowed.includes(role)) throw new UserFacingError(FORBIDDEN_MESSAGE);
 }
 
-// 학생 출석·메모 쓰기(관리자·교사·목사님). 반 단위 범위(전체보기 스위치·담당 반)는 학생 조회 RLS가 이미 걸러서
+// 학생 출석·메모 쓰기(관리자·교사·교역자). 반 단위 범위(전체보기 스위치·담당 반)는 학생 조회 RLS가 이미 걸러서
 // 조회되지 않는 학생은 여기서 거부된다.
 export async function assertStudentsWritable(teacher: Teacher, studentIds: string[]): Promise<Map<string, string>> {
   const students = await listStudentDepartments(studentIds);
@@ -96,7 +96,7 @@ export async function assertTeacherAttendanceTargets(teacher: Teacher, memberIds
   if (memberIds.some((id) => !targets.has(id))) throw new UserFacingError(FORBIDDEN_MESSAGE);
 }
 
-// 총평 본문은 관리자·교사만(목사님은 읽기 전용). 교사는 RLS의 can_access_class와 같은 기준으로, 부서 전체보기가
+// 총평 본문은 관리자·교사만(교역자는 읽기 전용). 교사는 RLS의 can_access_class와 같은 기준으로, 부서 전체보기가
 // 꺼져 있으면 담당 반과 새가족 반만 쓸 수 있다.
 export async function assertCanWriteReview(teacher: Teacher, classId: string): Promise<void> {
   const departmentId = (await listClassDepartments([classId])).get(classId);
@@ -116,7 +116,7 @@ export async function assertCanDeleteReply(teacher: Teacher, replyId: string): P
   if ((await findReplyAuthor(replyId)) !== teacher.id) throw new UserFacingError(FORBIDDEN_MESSAGE);
 }
 
-// 총평 답글은 그 반 부서의 목사님만.
+// 총평 답글은 그 반 부서의 교역자만.
 export async function assertCanReply(teacher: Teacher, reviewId: string): Promise<void> {
   assertRole(teacher, await findReviewDepartment(reviewId), ['pastor']);
 }
