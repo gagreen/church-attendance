@@ -146,9 +146,9 @@ export function DashboardScreen({ data, onOpenMonthly }: { data: DashboardData; 
           <p className={big}>{formatRate(s.week?.presentRate ?? null)}</p>
           <Delta value={s.weekRateDelta} unit="%p" label="지난주" />
         </Card>
-        <Card title="이번 달 출석률">
-          <p className={big}>{formatRate(s.month?.presentRate ?? null)}</p>
-          <Delta value={s.monthRateDelta} unit="%p" label="지난달" />
+        <Card title="최근 4주 출석률">
+          <p className={big}>{formatRate(s.recentRate)}</p>
+          <Delta value={s.recentRateDelta} unit="%p" label="그 전 4주" />
         </Card>
         <Card title="이번 주 입력">
           <p className={big}>
@@ -193,7 +193,7 @@ export function DashboardScreen({ data, onOpenMonthly }: { data: DashboardData; 
       <section className="rounded-xl border border-zinc-200 p-3 lg:p-4 dark:border-zinc-800" aria-labelledby="class-compare">
         <div className="flex items-baseline justify-between gap-2">
           <h2 id="class-compare" className="text-sm font-semibold">
-            {terms.class}별 비교 — 이번 달
+            {terms.class}별 비교 — 최근 4주
           </h2>
           <p className="text-xs text-zinc-500">{terms.class}을 누르면 월별 상세</p>
         </div>

@@ -1,6 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import { recentMonths, recentSundays, type DashboardData, type TrendPoint } from '@/lib/statistics/dashboard';
-import { listClassStats } from '@/lib/db/statistics';
+import { compareClasses, recentMonths, recentSundays, type DashboardData, type TrendPoint } from '@/lib/statistics/dashboard';
 
 type TrendRow = {
   bucket: string;
@@ -8,6 +7,10 @@ type TrendRow = {
   class_name: string | null;
   active_students: number;
   recorded_count: number;
+  present_count: number;
+  late_count: number;
+  absent_count: number;
+  worship_count: number;
   present_people: number;
   present_rate: number | null;
 };
@@ -43,10 +46,9 @@ export async function getDashboardData(today: string, month: string, departmentI
   const months = recentMonths(month);
   const asOf = sundays.at(-1)!;
 
-  const [weekRows, monthRows, classes] = await Promise.all([
+  const [weekRows, monthRows] = await Promise.all([
     listTrend(sundays[0], asOf, 'week', departmentId),
     listTrend(months[0], months.at(-1)!, 'month', departmentId),
-    listClassStats(month, departmentId),
   ]);
 
   return {
@@ -62,6 +64,17 @@ export async function getDashboardData(today: string, month: string, departmentI
         activeStudents: r.active_students,
       }))
       .sort((a, b) => a.className.localeCompare(b.className, 'ko')),
-    classes,
+    classes: compareClasses(
+      weekRows
+        .filter((r) => r.class_id !== null)
+        .map((r) => ({
+          bucket: r.bucket,
+          classId: r.class_id!,
+          className: r.class_name ?? '',
+          recordedCount: r.recorded_count,
+          counts: { 출석: r.present_count, 지각: r.late_count, 결석: r.absent_count, 공예배: r.worship_count },
+        })),
+      asOf
+    ),
   };
 }
