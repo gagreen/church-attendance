@@ -42,7 +42,7 @@ const TEACHER_SOURCE: AttendanceSource<TeacherAttendanceRow> = {
     }),
 };
 
-// 교사 탭. 대상은 반 선택과 무관하게 부서 전체 교사이고, 목사님도 입력할 수 있다.
+// 교사 탭. 대상은 반 선택과 무관하게 부서 전체 교사이고, 교역자도 입력할 수 있다.
 export function TeacherAttendancePanel({
   initialContext,
   date,

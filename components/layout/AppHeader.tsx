@@ -13,7 +13,7 @@ type HeaderUser = Pick<Teacher, 'name' | 'role' | 'memberships'> & { department?
 
 export function AppHeader({ teacher, current }: { teacher: HeaderUser; current?: AppNavKey }) {
   const { department, memberships } = teacher;
-  const roleLabels = { admin: '관리자', teacher: TERMS[department?.termPreset ?? 'school'].teacher, pastor: '목사님' };
+  const roleLabels = { admin: '관리자', teacher: TERMS[department?.termPreset ?? 'school'].teacher, pastor: '교역자' };
 
   return (
     <header className="border-b border-edge bg-paper">

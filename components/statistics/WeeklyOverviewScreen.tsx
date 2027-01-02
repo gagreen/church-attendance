@@ -288,7 +288,7 @@ export function WeeklyOverviewScreen({
 
                 {card.review.replies.length > 0 && (
                   <div className="mt-3 border-t border-edge pt-3">
-                    <h3 className="text-sm font-semibold">목사님 답글</h3>
+                    <h3 className="text-sm font-semibold">교역자 답글</h3>
                     <ul className="mt-1 flex flex-col gap-1.5">
                       {card.review.replies.map((r) => (
                         <li key={r.id} className="text-sm">

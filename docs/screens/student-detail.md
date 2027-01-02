@@ -52,7 +52,7 @@
 - **수정은 지원하지 않고 삭제만 지원**한다 — `student_notes` 테이블에 `updated_at` 컬럼이 없고 "지속 특이사항이 시간에 따라 쌓이는 기록"이라는 취지상 수정 UI는 두지 않는다. 잘못 쓴 메모는 삭제 후 다시 등록한다. 삭제는 확인 대화상자를 거치는 하드 삭제이며(되돌릴 수 없음), 작성자와 무관하게 쓰기 권한이 있는 교사·관리자면 누구나 지울 수 있다(과거 기록 수정 잠금 없음 원칙과 동일한 기조). DB 권한은 `0005_student_notes_delete.sql`에서 `delete`를 GRANT하고, 행 단위 허용 범위는 기존 RLS `student_notes_write`가 결정한다.
 - 정렬: `created_at` 내림차순(최신이 위).
 - 항목 표시: 작성일, 작성자 이름(`teachers.name` 조인), 내용.
-- 입력창은 관리자·교사·목사님 모두에게 보인다(목사님도 소속 부서 학생 메모를 쓰고 지운다). 권한은 RLS(`student_notes_write`)가 강제한다.
+- 입력창은 관리자·교사·교역자 모두에게 보인다(교역자도 소속 부서 학생 메모를 쓰고 지운다). 권한은 RLS(`student_notes_write`)가 강제한다.
 
 ### 데이터 계약
 `app/actions/students.ts` → `addStudentNote`
@@ -118,8 +118,8 @@ type StudentDetailResult = {
 
 ## 권한
 
-- **조회**(학생 정보, 메모, 이력): 관리자 / 교사(접근 가능한 반 범위) / 목사님 모두 가능 — 기존 `students_select`, `student_contacts_select`, `student_notes_select`, `attendance_select` RLS 정책 그대로 적용.
-- **쓰기**(메모 추가·삭제, 출석 인라인 수정): 관리자 / 교사 / 목사님(소속 부서). `student_notes_write`, `attendance_write` RLS가 `can_view_class` 범위로 강제한다.
+- **조회**(학생 정보, 메모, 이력): 관리자 / 교사(접근 가능한 반 범위) / 교역자 모두 가능 — 기존 `students_select`, `student_contacts_select`, `student_notes_select`, `attendance_select` RLS 정책 그대로 적용.
+- **쓰기**(메모 추가·삭제, 출석 인라인 수정): 관리자 / 교사 / 교역자(소속 부서). `student_notes_write`, `attendance_write` RLS가 `can_view_class` 범위로 강제한다.
 
 ## 에러/로딩 상태
 

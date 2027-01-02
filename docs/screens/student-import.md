@@ -131,7 +131,7 @@ commitStudentImport(params: { rows: ImportRow[]; createClasses: boolean }): Prom
 ## 추가 개인정보 저장
 
 - 전화번호 2개는 `student_contacts` 테이블에, 나머지 6개는 `students`에 nullable 컬럼으로 추가한다(`0016_student_personal_info.sql`). 갱신에 쓰는 `enrolled_date`와 새 6개 컬럼의 update 권한도 함께 준다. `students` RLS 정책은 바꾸지 않는다.
-- `students` 컬럼의 조회 권한은 학생 행과 같다(그 반을 볼 수 있는 교사·목사님 포함). 전화번호는 부서 설정에 따라 담당 반이 아닌 교사에게 막힐 수 있다 — [permissions.md](../permissions.md).
+- `students` 컬럼의 조회 권한은 학생 행과 같다(그 반을 볼 수 있는 교사·교역자 포함). 전화번호는 부서 설정에 따라 담당 반이 아닌 교사에게 막힐 수 있다 — [permissions.md](../permissions.md).
 - 학생 상세 화면에서 보여 주고, 설정 > 학생 탭에서 수정한다(수정 권한은 기존대로 부서 관리자). 개별 등록·수정 Server Action과 학생 상세 조회도 함께 고친다.
 - 양식 안내대로 만 14세 미만은 보호자 동의를 받은 뒤 작성한다.
 
@@ -162,7 +162,7 @@ commitStudentImport(params: { rows: ImportRow[]; createClasses: boolean }): Prom
 - `lib/studentImport.test.ts`: 제목 행으로 열 찾기, 필수 열 누락, 빈 행·예시 행 건너뛰기, 날짜 셀/문자열/잘못된 날짜/미래 날짜, 학년 조정 문자열 → 숫자와 잘못된 값, 이름 길이, 파일 안 중복.
 - 신규/갱신 판단: 일치 0·1·2명, 비활성 학생 재활성화, 생년월일 없는 동명 학생 차단, 같은 메모 중복 방지.
 - 없는 반 만들기: 토글 꺼짐이면 오류(확정 요청의 `newClass`도 거부), 대소문자만 다른 이름 묶기, 비활성 반 구분, 유효 행 없는 반 제외, 확정 전에 생긴 같은 이름의 반 사용, 조작된 `newClass` 거부.
-- 로컬 Supabase: 부서 관리자가 다른 부서 행을 올리면 앱 검증에서 오류, 앱 검증을 우회해도 RLS로 거부. 교사·목사님 계정은 Server Action이 거부.
+- 로컬 Supabase: 부서 관리자가 다른 부서 행을 올리면 앱 검증에서 오류, 앱 검증을 우회해도 RLS로 거부. 교사·교역자 계정은 Server Action이 거부.
 - 화면: 개발 서버에서 양식 파일로 업로드 → 미리보기 → 등록, 모바일 폭 확인.
 
 ## 없는 반 만들기

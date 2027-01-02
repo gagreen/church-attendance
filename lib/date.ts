@@ -74,7 +74,7 @@ export function formatDateDotted(dateStr: string): string {
 }
 
 // timestamptz ISO 문자열을 KST 기준 'M.D 오전/오후 h:mm'로 표기한다(반별 주간 총평 "마지막 수정",
-// 목사님 답글 타임스탬프용). 연도는 생략한다 — 두 기능 모두 최근 몇 주 안의 기록만 다룬다.
+// 교역자 답글 타임스탬프용). 연도는 생략한다 — 두 기능 모두 최근 몇 주 안의 기록만 다룬다.
 export function formatDateTimeLabel(isoString: string): string {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: KST_TIME_ZONE,

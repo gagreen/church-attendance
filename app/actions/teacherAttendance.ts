@@ -21,7 +21,7 @@ import {
 } from '@/lib/db/teacherAttendance';
 import type { WriteOutcome } from '@/lib/db/versionedWrite';
 
-// 교사 출석은 현재 부서의 활성 소속 전원(교사·관리자·목사님)이 조회·입력한다 — 목사님도 여기서는 쓰기 가능.
+// 교사 출석은 현재 부서의 활성 소속 전원(교사·관리자·교역자)이 조회·입력한다 — 교역자도 여기서는 쓰기 가능.
 // 대상이 그 부서 활성 role='teacher' 소속인지는 RLS(is_attendance_member)가 강제한다. 로그인 전(사전 등록)
 // 교사는 명단에 `isPending`으로 표시된다.
 

@@ -16,7 +16,7 @@ import type { TermPreset } from '@/lib/terms';
 
 export type { TeacherStatisticsResult } from '@/lib/db/teacherStatistics';
 
-// 교사 출석 조회는 현재 부서의 활성 소속 전원(교사·관리자·목사님)에게 열려 있다. RLS도 같은 조건이다.
+// 교사 출석 조회는 현재 부서의 활성 소속 전원(교사·관리자·교역자)에게 열려 있다. RLS도 같은 조건이다.
 export async function getTeacherStatistics(params: { month: string }): Promise<TeacherStatisticsResult> {
   const user = await requireTeacher();
   if (typeof params.month !== 'string' || !isValidMonth(params.month)) throw new Error('잘못된 통계 조회 조건입니다.');

@@ -31,7 +31,7 @@ export function WeeklyReviewPanel({
   classId,
   className,
   date,
-  readOnly, // 목사님: 총평은 읽기만, 답글도 이 화면에서는 읽기 전용 목록만
+  readOnly, // 교역자: 총평은 읽기만, 답글도 이 화면에서는 읽기 전용 목록만
   drafts,
   showToast,
 }: {
@@ -243,7 +243,7 @@ export function WeeklyReviewPanel({
                 aria-expanded={repliesOpen}
                 className="min-h-11 text-sm font-medium text-dim hover:text-ink"
               >
-                {repliesOpen ? '▾' : '▸'} 목사님 답글 {review.replies.length}
+                {repliesOpen ? '▾' : '▸'} 교역자 답글 {review.replies.length}
               </button>
               {repliesOpen && (
                 <ul className="mt-1.5 flex flex-col gap-1.5">

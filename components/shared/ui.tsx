@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { SaveResult } from '@/lib/actionResult';
 import { useTerms } from './terms';
 
-export const ROLE_LABELS = { admin: '관리자', teacher: '교사', pastor: '목사님' } as const;
+export const ROLE_LABELS = { admin: '관리자', teacher: '교사', pastor: '교역자' } as const;
 
 export const inputClass =
   // 모바일은 16px: iOS Safari가 작은 입력란에 포커스할 때 화면을 확대하지 않게 한다.

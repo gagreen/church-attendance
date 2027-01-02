@@ -5,7 +5,7 @@ export const SEED_ACCOUNTS = [
   { email: 'teacher1@example.com', label: '김교사 (청소년부 1·2반 + 초등부 겸임)' },
   { email: 'teacher2@example.com', label: '이교사 (청소년부 3·4반)' },
   { email: 'teacher3@example.com', label: '박교사 (청소년부 5·6반)' },
-  { email: 'pastor@example.com', label: '최목사 (청소년부 목사님)' },
+  { email: 'pastor@example.com', label: '최목사 (청소년부 교역자)' },
   { email: 'admin2@example.com', label: '정부장 (초등부 관리자)' },
   { email: 'newbie@example.com', label: '신규 (배정 대기)' },
   { email: 'pending@example.com', label: '한교사 (사전 등록 · 첫 로그인)' },

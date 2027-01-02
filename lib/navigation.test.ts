@@ -4,7 +4,7 @@ import { visibleNavItems } from './navigation';
 const labels = (...args: Parameters<typeof visibleNavItems>) => visibleNavItems(...args).map((i) => i.label);
 
 describe('visibleNavItems', () => {
-  it('관리자는 4개, 교사·목사님은 관리를 뺀 3개를 같은 순서로 본다', () => {
+  it('관리자는 4개, 교사·교역자는 관리를 뺀 3개를 같은 순서로 본다', () => {
     expect(labels('admin', true)).toEqual(['출석', '주간보고', '통계', '관리']);
     expect(labels('teacher', true)).toEqual(['출석', '주간보고', '통계']);
     expect(labels('pastor', true)).toEqual(['출석', '주간보고', '통계']);

@@ -109,7 +109,7 @@ export function AttendanceScreen({
   role: TeacherRole;
   tutorialSeen: boolean;
   userId: string;
-  reviewReadOnly: boolean; // 목사님은 출석은 입력하지만 반별 총평 본문은 읽기만 한다.
+  reviewReadOnly: boolean; // 교역자는 출석은 입력하지만 반별 총평 본문은 읽기만 한다.
 }) {
   const terms = useTerms();
   const toast = useToast();
